@@ -1,13 +1,14 @@
-// apps/backend/src/training/training.service.ts
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class TrainingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
   async submitTrainingSession(
@@ -33,12 +34,15 @@ export class TrainingService {
       response,
     );
 
-    // Calculate points from quality — ai.service doesn't return pointsEarned
+    // Calculate points from quality
     const pointsEarned =
-      analysis.quality === 'excellent' ? 10
-      : analysis.quality === 'high' ? 7
-      : analysis.quality === 'medium' ? 4
-      : 1;
+      analysis.quality === 'excellent'
+        ? 10
+        : analysis.quality === 'high'
+          ? 7
+          : analysis.quality === 'medium'
+            ? 4
+            : 1;
 
     // Save training session to DB
     const session = await this.prisma.trainingSession.create({
@@ -59,16 +63,17 @@ export class TrainingService {
       },
       include: { traitsImproved: true },
     });
+
     // Save important personal memory
-if (analysis.memory) {
-  await this.prisma.cloneMemory.create({
-    data: {
-      cloneId: clone.id,
-      memory: analysis.memory,
-      importance: analysis.memoryImportance,
-    },
-  });
-}
+    if (analysis.memory) {
+      await this.prisma.cloneMemory.create({
+        data: {
+          cloneId: clone.id,
+          memory: analysis.memory,
+          importance: analysis.memoryImportance,
+        },
+      });
+    }
 
     // Update Clone trait scores
     for (const [traitName, delta] of Object.entries(analysis.traitDeltas)) {
@@ -98,9 +103,11 @@ if (analysis.memory) {
     const newProgress = Math.min(
       100,
       clone.personalityProgress +
-        (analysis.quality === 'excellent' ? 2
-        : analysis.quality === 'high' ? 1
-        : 0.5),
+        (analysis.quality === 'excellent'
+          ? 2
+          : analysis.quality === 'high'
+            ? 1
+            : 0.5),
     );
 
     await this.prisma.clone.update({
@@ -116,6 +123,15 @@ if (analysis.memory) {
     const updatedClone = await this.prisma.clone.findUnique({
       where: { id: clone.id },
       include: { traits: true },
+    });
+
+    // Create training completion notification
+    await this.notificationsService.createNotification({
+      userId,
+      type: 'TRAINING_COMPLETE',
+      title: 'Training complete',
+      message: `Your Clone completed a training session and earned ${pointsEarned} points.`,
+      referenceId: session.id,
     });
 
     return {
@@ -167,6 +183,7 @@ if (analysis.memory) {
     });
 
     if (!clone) throw new NotFoundException('Clone not found.');
+
     return clone;
   }
 }

@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class ClonesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   // ============================================================
   // GET MY CLONE
@@ -74,6 +78,14 @@ export class ClonesService {
       include: {
         traits: true,
       },
+    });
+
+    await this.notificationsService.createNotification({
+      userId,
+      type: 'CLONE_UPDATE',
+      title: 'Clone updated',
+      message: `Your Clone "${clone.name}" was updated successfully.`,
+      referenceId: clone.id,
     });
 
     return this.formatClone(clone);
@@ -150,7 +162,6 @@ export class ClonesService {
       throw new NotFoundException('Clone not found');
     }
 
-    // Find existing conversation
     let conversation =
       await this.prisma.chatConversation.findFirst({
         where: {
@@ -159,7 +170,6 @@ export class ClonesService {
         },
       });
 
-    // Create conversation first time
     if (!conversation) {
       conversation =
         await this.prisma.chatConversation.create({
@@ -171,7 +181,6 @@ export class ClonesService {
         });
     }
 
-    // Save user message
     await this.prisma.chatMessage.create({
       data: {
         conversationId: conversation.id,
@@ -180,7 +189,6 @@ export class ClonesService {
       },
     });
 
-    // Temporary clone brain
     let reply = '';
 
     const text = message.toLowerCase();
@@ -199,7 +207,6 @@ export class ClonesService {
       reply = `That's interesting. Tell me more about ${message}.`;
     }
 
-    // Save clone reply
     await this.prisma.chatMessage.create({
       data: {
         conversationId: conversation.id,
@@ -222,35 +229,21 @@ export class ClonesService {
     return {
       id: clone.id,
       userId: clone.userId,
-
       name: clone.name,
-
       avatarUrl: clone.avatarUrl || null,
-
-      // IMPORTANT:
-      // Return avatarConfig so frontend can load it
-      // after refreshing the page.
       avatarConfig: clone.avatarConfig || null,
-
       personalityProgress:
         clone.personalityProgress ?? 0,
-
       intelligenceScore:
         clone.intelligenceScore ?? 0,
-
       level: clone.level ?? 1,
-
       accuracyPercent:
         clone.accuracyPercent ?? 0,
-
       mood: clone.mood || 'curious',
-
       isOnline:
         clone.isOnline ?? false,
-
       trainingCount:
         clone.trainingCount ?? 0,
-
       traits: (clone.traits || []).map(
         (t: any) => ({
           id: t.id,
@@ -258,13 +251,9 @@ export class ClonesService {
           value: t.value,
         }),
       ),
-
       recentActivity: [],
-
       lastActive: clone.lastActive,
-
       createdAt: clone.createdAt,
-
       updatedAt: clone.updatedAt,
     };
   }

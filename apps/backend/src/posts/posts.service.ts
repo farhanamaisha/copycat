@@ -4,10 +4,14 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class PostsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async createPost(userId: string, data: { content: string; tags?: string[] }) {
     if (!data.content || data.content.trim().length === 0) {
@@ -40,6 +44,7 @@ export class PostsService {
                 avatarUrl: true,
               },
             },
+            reactions: true,
           },
         },
       },
@@ -71,6 +76,7 @@ export class PostsService {
                 avatarUrl: true,
               },
             },
+            reactions: true,
           },
         },
       },
@@ -105,6 +111,7 @@ export class PostsService {
                 avatarUrl: true,
               },
             },
+            reactions: true,
           },
         },
       },
@@ -116,7 +123,11 @@ export class PostsService {
     return posts.map((post) => this.formatPost(post, userId));
   }
 
-  async getUserPosts(targetUserId: string, userId?: string, limit = 20) {
+  async getUserPosts(
+    targetUserId: string,
+    userId?: string,
+    limit = 20,
+  ) {
     const posts = await this.prisma.post.findMany({
       where: { authorId: targetUserId },
       include: {
@@ -139,6 +150,7 @@ export class PostsService {
                 avatarUrl: true,
               },
             },
+            reactions: true,
           },
         },
       },
@@ -159,29 +171,133 @@ export class PostsService {
       throw new NotFoundException('Post not found');
     }
 
-    const existingLike = post.likes.find((like) => like.userId === userId);
+    const existingLike = post.likes.find(
+      (like) => like.userId === userId,
+    );
 
     if (existingLike) {
       await this.prisma.reaction.delete({
         where: { id: existingLike.id },
       });
 
-      return { liked: false };
-    } else {
-      await this.prisma.reaction.create({
-        data: {
-          userId,
-          postId,
-          type: 'like',
-        },
-      });
-
-      return { liked: true };
+      return {
+        liked: false,
+        likesCount: post.likes.length - 1,
+      };
     }
+
+    await this.prisma.reaction.create({
+      data: {
+        userId,
+        postId,
+        type: 'like',
+      },
+    });
+
+    await this.notificationsService.createNotification({
+      userId: post.authorId,
+      actorId: userId,
+      type: 'LIKE',
+      title: 'New like',
+      message: 'Someone liked your post.',
+      postId: post.id,
+      referenceId: post.id,
+    });
+
+    return {
+      liked: true,
+      likesCount: post.likes.length + 1,
+    };
   }
 
+  async toggleCommentReaction(
+    commentId: string,
+    userId: string,
+    type = 'like',
+  ) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+      include: {
+        reactions: true,
+      },
+    });
 
+    if (!comment) {
+      throw new NotFoundException('Comment not found');
+    }
 
+    const existingReaction = comment.reactions.find(
+      (reaction) => reaction.userId === userId,
+    );
+
+    if (existingReaction) {
+      await this.prisma.reaction.delete({
+        where: { id: existingReaction.id },
+      });
+
+      return {
+        reacted: false,
+        reactionType: null,
+        reactionsCount: comment.reactions.length - 1,
+      };
+    }
+
+    await this.prisma.reaction.create({
+      data: {
+        userId,
+        commentId,
+        type,
+      },
+    });
+
+    await this.notificationsService.createNotification({
+      userId: comment.authorId,
+      actorId: userId,
+      type: 'LIKE',
+      title: 'Comment liked',
+      message: 'Someone liked your comment.',
+      commentId: comment.id,
+      referenceId: comment.id,
+    });
+
+    return {
+      reacted: true,
+      reactionType: type,
+      reactionsCount: comment.reactions.length + 1,
+    };
+  }
+
+  async removeCommentReaction(
+    commentId: string,
+    userId: string,
+  ) {
+    const reaction = await this.prisma.reaction.findFirst({
+      where: {
+        commentId,
+        userId,
+      },
+    });
+
+    if (!reaction) {
+      return {
+        reacted: false,
+        reactionsCount: 0,
+      };
+    }
+
+    await this.prisma.reaction.delete({
+      where: { id: reaction.id },
+    });
+
+    const reactionsCount = await this.prisma.reaction.count({
+      where: { commentId },
+    });
+
+    return {
+      reacted: false,
+      reactionsCount,
+    };
+  }
 
   async deletePost(postId: string, userId: string) {
     const post = await this.prisma.post.findUnique({
@@ -193,7 +309,9 @@ export class PostsService {
     }
 
     if (post.authorId !== userId) {
-      throw new BadRequestException("Cannot delete another user's post");
+      throw new BadRequestException(
+        "Cannot delete another user's post",
+      );
     }
 
     await this.prisma.post.delete({
@@ -204,7 +322,27 @@ export class PostsService {
   }
 
   private formatPost(post: any, userId?: string) {
-    const isLiked = post.likes.some((like: any) => like.userId === userId);
+    const isLiked = post.likes.some(
+      (like: any) => like.userId === userId,
+    );
+
+    const comments = (post.comments || []).map(
+      (comment: any) => {
+        const reactions = comment.reactions || [];
+
+        return {
+          ...comment,
+          reactionsCount: reactions.length,
+          isReacted: reactions.some(
+            (reaction: any) => reaction.userId === userId,
+          ),
+          reactionType:
+            reactions.find(
+              (reaction: any) => reaction.userId === userId,
+            )?.type || null,
+        };
+      },
+    );
 
     return {
       id: post.id,
@@ -216,101 +354,135 @@ export class PostsService {
       isBookmarked: false,
       isReposted: false,
       repostsCount: 0,
-      commentsCount: post.comments.length,
-      comments: post.comments || [],
+      commentsCount: comments.length,
+      comments,
       createdAt: post.createdAt,
       updatedAt: post.updatedAt,
     };
   }
-  async getComments(postId: string) {
-  const post = await this.prisma.post.findUnique({
-    where: { id: postId },
-    select: { id: true },
-  });
 
-  if (!post) {
-    throw new NotFoundException('Post not found');
-  }
+  async getComments(postId: string, userId?: string) {
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: { id: true },
+    });
 
-  return this.prisma.comment.findMany({
-    where: { postId },
-    include: {
-      author: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          avatarUrl: true,
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const comments = await this.prisma.comment.findMany({
+      where: { postId },
+      include: {
+        author: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            avatarUrl: true,
+          },
         },
+        reactions: true,
       },
-    },
-    orderBy: {
-      createdAt: 'asc',
-    },
-  });
-}
+      orderBy: {
+        createdAt: 'asc',
+      },
+    });
 
-async createComment(
-  postId: string,
-  userId: string,
-  content: string,
-) {
-  if (!content || content.trim().length === 0) {
-    throw new BadRequestException('Comment cannot be empty');
+    return comments.map((comment) => ({
+      ...comment,
+      reactionsCount: comment.reactions.length,
+      isReacted: comment.reactions.some(
+        (reaction) => reaction.userId === userId,
+      ),
+      reactionType:
+        comment.reactions.find(
+          (reaction) => reaction.userId === userId,
+        )?.type || null,
+    }));
   }
 
-  const post = await this.prisma.post.findUnique({
-    where: { id: postId },
-    select: { id: true },
-  });
+  async createComment(
+    postId: string,
+    userId: string,
+    content: string,
+  ) {
+    if (!content || content.trim().length === 0) {
+      throw new BadRequestException('Comment cannot be empty');
+    }
 
-  if (!post) {
-    throw new NotFoundException('Post not found');
-  }
+    const post = await this.prisma.post.findUnique({
+      where: { id: postId },
+      select: {
+        id: true,
+        authorId: true,
+      },
+    });
 
-  const comment = await this.prisma.comment.create({
-    data: {
-      postId,
-      authorId: userId,
-      content: content.trim(),
-    },
-    include: {
-      author: {
-        select: {
-          id: true,
-          username: true,
-          displayName: true,
-          avatarUrl: true,
+    if (!post) {
+      throw new NotFoundException('Post not found');
+    }
+
+    const comment = await this.prisma.comment.create({
+      data: {
+        postId,
+        authorId: userId,
+        content: content.trim(),
+      },
+      include: {
+        author: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            avatarUrl: true,
+          },
         },
+        reactions: true,
       },
-    },
-  });
+    });
 
-  return comment;
-}
+    await this.notificationsService.createNotification({
+      userId: post.authorId,
+      actorId: userId,
+      type: 'COMMENT',
+      title: 'New comment',
+      message: 'Someone commented on your post.',
+      postId: post.id,
+      commentId: comment.id,
+      referenceId: comment.id,
+    });
 
-async deleteComment(
-  commentId: string,
-  userId: string,
-) {
-  const comment = await this.prisma.comment.findUnique({
-    where: { id: commentId },
-  });
-
-  if (!comment) {
-    throw new NotFoundException('Comment not found');
+    return {
+      ...comment,
+      reactionsCount: comment.reactions.length,
+      isReacted: false,
+      reactionType: null,
+    };
   }
 
-  if (comment.authorId !== userId) {
-    throw new BadRequestException(
-      "Cannot delete another user's comment",
-    );
+  async deleteComment(
+    commentId: string,
+    userId: string,
+  ) {
+    const comment = await this.prisma.comment.findUnique({
+      where: { id: commentId },
+    });
+
+    if (!comment) {
+      throw new NotFoundException('Comment not found');
+    }
+
+    if (comment.authorId !== userId) {
+      throw new BadRequestException(
+        "Cannot delete another user's comment",
+      );
+    }
+
+    await this.prisma.comment.delete({
+      where: { id: commentId },
+    });
+
+    return { success: true };
   }
-
-  await this.prisma.comment.delete({
-    where: { id: commentId },
-  });
-
-  return { success: true };
-}
 }

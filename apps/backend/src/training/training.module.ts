@@ -1,12 +1,18 @@
-// apps/backend/src/training/training.module.ts
 import { Module } from '@nestjs/common';
+
 import { TrainingController } from './training.controller';
 import { TrainingService } from './training.service';
-import { AiModule } from '../ai/ai.module';
+
 import { PrismaModule } from '../prisma/prisma.module';
+import { AiModule } from '../ai/ai.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [PrismaModule, AiModule],
+  imports: [
+    PrismaModule,
+    AiModule,
+    NotificationsModule,
+  ],
   controllers: [TrainingController],
   providers: [TrainingService],
   exports: [TrainingService],

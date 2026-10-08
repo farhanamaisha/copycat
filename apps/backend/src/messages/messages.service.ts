@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class MessagesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private notificationsService: NotificationsService,
+  ) {}
 
   async getConversations(userId: string) {
     const messages = await this.prisma.message.findMany({
@@ -35,18 +39,18 @@ export class MessagesService {
       orderBy: { createdAt: 'desc' },
     });
 
-    // Group messages by conversation (sender and receiver)
     const conversationMap = new Map<string, any>();
 
     for (const message of messages) {
       const otherUserId =
         message.senderId === userId ? message.receiverId : message.senderId;
+
       const otherUser =
         message.senderId === userId ? message.receiver : message.sender;
 
       if (!conversationMap.has(otherUserId)) {
         conversationMap.set(otherUserId, {
-          id: otherUserId, // Use the other user's ID as conversation ID
+          id: otherUserId,
           type: 'direct',
           participant: {
             id: otherUser.id,
@@ -74,8 +78,8 @@ export class MessagesService {
         });
       }
 
-      // Count unread messages for this conversation
       const convData = conversationMap.get(otherUserId);
+
       if (message.receiverId === userId && !message.isRead) {
         convData.unreadCount++;
       }
@@ -85,7 +89,6 @@ export class MessagesService {
   }
 
   async getMessages(conversationId: string, userId: string) {
-    // conversationId is the other user's ID
     const messages = await this.prisma.message.findMany({
       where: {
         OR: [
@@ -112,7 +115,6 @@ export class MessagesService {
       orderBy: { createdAt: 'asc' },
     });
 
-    // Mark messages as read (messages received by the user)
     await this.prisma.message.updateMany({
       where: {
         receiverId: userId,
@@ -139,7 +141,11 @@ export class MessagesService {
     }));
   }
 
-  async sendMessage(senderId: string, recipientId: string, content: string) {
+  async sendMessage(
+    senderId: string,
+    recipientId: string,
+    content: string,
+  ) {
     const message = await this.prisma.message.create({
       data: {
         senderId,
@@ -156,6 +162,15 @@ export class MessagesService {
           },
         },
       },
+    });
+
+    await this.notificationsService.createNotification({
+      userId: recipientId,
+      actorId: senderId,
+      type: 'MESSAGE',
+      title: 'New message',
+      message: 'You received a new message.',
+      referenceId: message.id,
     });
 
     return {

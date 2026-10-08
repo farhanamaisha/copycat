@@ -11,6 +11,7 @@ import {
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+
 import { PostsService } from './posts.service';
 
 @Controller('posts')
@@ -55,8 +56,14 @@ export class PostsController {
 
   // GET COMMENTS
   @Get(':postId/comments')
-  getComments(@Param('postId') postId: string) {
-    return this.postsService.getComments(postId);
+  getComments(
+    @Req() req,
+    @Param('postId') postId: string,
+  ) {
+    return this.postsService.getComments(
+      postId,
+      req.user?.userId,
+    );
   }
 
   // CREATE COMMENT
@@ -106,6 +113,45 @@ export class PostsController {
   ) {
     return this.postsService.toggleLike(
       postId,
+      req.user.userId,
+    );
+  }
+
+  // TOGGLE POST REACTION
+  @Post(':postId/reaction')
+  @UseGuards(JwtAuthGuard)
+  togglePostReaction(
+    @Req() req,
+    @Param('postId') postId: string,
+  ) {
+    return this.postsService.toggleLike(
+      postId,
+      req.user.userId,
+    );
+  }
+
+  // TOGGLE COMMENT REACTION
+  @Post(':postId/comments/:commentId/reaction')
+  @UseGuards(JwtAuthGuard)
+  toggleCommentReaction(
+    @Req() req,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.postsService.toggleCommentReaction(
+      commentId,
+      req.user.userId,
+    );
+  }
+
+  // REMOVE COMMENT REACTION
+  @Delete(':postId/comments/:commentId/reaction')
+  @UseGuards(JwtAuthGuard)
+  removeCommentReaction(
+    @Req() req,
+    @Param('commentId') commentId: string,
+  ) {
+    return this.postsService.removeCommentReaction(
+      commentId,
       req.user.userId,
     );
   }
