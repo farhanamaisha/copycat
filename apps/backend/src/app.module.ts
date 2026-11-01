@@ -13,6 +13,7 @@ import { AiModule } from './ai/ai.module';
 import { TrainingModule } from './training/training.module';
 import { SocialModule } from './social/social.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ClowdersModule } from './clowders/clowders.module';
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -28,7 +29,8 @@ import { NotificationsModule } from './notifications/notifications.module';
     AiModule,
     TrainingModule,
     SocialModule,
-    NotificationsModule
+   NotificationsModule,
+   ClowdersModule
   ],
 
   controllers: [

@@ -1,18 +1,16 @@
-// apps/frontend/hooks/useDashboard.ts
+
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
 import type { Post, FeedFilters, Notification } from "@/types";
-import {
-  MOCK_POSTS,
-  MOCK_NOTIFICATIONS,
-  MOCK_SUGGESTED_USERS,
-  MOCK_SUGGESTED_CLOWDERS,
-} from "@/lib/mockData";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/services/api/client";
+import { getSuggestedUsers } from "@/services/api/social.api";
+import { getSuggestedClowders } from "@/services/api/clowder.api";
+
 interface CloneTrait {
+  id?: string;
   name: string;
   value: number;
 }
@@ -44,34 +42,41 @@ export function useCurrentUser() {
   const [cloneLoading, setCloneLoading] = useState(true);
 
   useEffect(() => {
-    if (!user) return;
+    let active = true;
 
     const loadClone = async () => {
+      if (!user) {
+        setClone(null);
+        setCloneLoading(false);
+        return;
+      }
+
+      setCloneLoading(true);
+
       try {
-       const cloneData = await apiClient.get("/clones/me") as Clone;
-       setClone(cloneData);
+        const cloneData = await apiClient.get<Clone>("/clones/me");
+
+        if (active) {
+          setClone(cloneData);
+        }
       } catch (error) {
         console.error("Failed to load clone:", error);
-        // Fall back to a default clone structure
-        setClone({
-  id: "default_clone",
-  userId: user.id,
-  name: user.displayName + "'s Clone",
-  mood: "curious",
-  level: 1,
-  accuracyPercent: 0,
-  isOnline: false,
-  trainingCount: 0,
-  personalityProgress: 0,
-  traits: [],
-  recentActivity: [],
-});
+
+        if (active) {
+          setClone(null);
+        }
       } finally {
-        setCloneLoading(false);
+        if (active) {
+          setCloneLoading(false);
+        }
       }
     };
 
     loadClone();
+
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   return {
@@ -84,6 +89,7 @@ export function useCurrentUser() {
 export function useFeed() {
   const [posts, setPosts] = useState<Post[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+
   const [filters, setFilters] = useState<FeedFilters>({
     type: "all",
     sortBy: "latest",
@@ -95,9 +101,7 @@ export function useFeed() {
 
       const response = await apiClient.get<
         { success: boolean; data: Post[] } | Post[]
-      >(
-        `/posts/feed?type=${filters.type}&sortBy=${filters.sortBy}`,
-      );
+      >(`/posts/feed?type=${filters.type}&sortBy=${filters.sortBy}`);
 
       const data = Array.isArray(response)
         ? response
@@ -106,8 +110,6 @@ export function useFeed() {
       setPosts(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error("Failed to load feed:", error);
-
-      // IMPORTANT: no mock fallback
       setPosts([]);
     } finally {
       setIsLoading(false);
@@ -118,57 +120,54 @@ export function useFeed() {
     loadFeed();
   }, [loadFeed]);
 
-  const toggleLike = useCallback(async (postId: string) => {
-    // Optimistic UI
-    setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              isLiked: !p.isLiked,
-              likesCount: p.isLiked
-                ? p.likesCount - 1
-                : p.likesCount + 1,
-            }
-          : p,
-      ),
-    );
+  const toggleLike = useCallback(
+    async (postId: string) => {
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.id === postId
+            ? {
+                ...post,
+                isLiked: !post.isLiked,
+                likesCount: post.isLiked
+                  ? post.likesCount - 1
+                  : post.likesCount + 1,
+              }
+            : post,
+        ),
+      );
 
-    try {
-      await apiClient.post(`/posts/${postId}/like`, {});
-    } catch (error) {
-      console.error("Failed to toggle like:", error);
-
-      // Reload real backend state if request fails
-      await loadFeed();
-    }
-  }, [loadFeed]);
+      try {
+        await apiClient.post(`/posts/${postId}/like`, {});
+      } catch (error) {
+        console.error("Failed to toggle like:", error);
+        await loadFeed();
+      }
+    },
+    [loadFeed],
+  );
 
   const toggleBookmark = useCallback((postId: string) => {
     setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? {
-              ...p,
-              isBookmarked: !p.isBookmarked,
-            }
-          : p,
+      prev.map((post) =>
+        post.id === postId
+          ? { ...post, isBookmarked: !post.isBookmarked }
+          : post,
       ),
     );
   }, []);
 
   const toggleRepost = useCallback((postId: string) => {
     setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
+      prev.map((post) =>
+        post.id === postId
           ? {
-              ...p,
-              isReposted: !p.isReposted,
-              repostsCount: p.isReposted
-                ? p.repostsCount - 1
-                : p.repostsCount + 1,
+              ...post,
+              isReposted: !post.isReposted,
+              repostsCount: post.isReposted
+                ? post.repostsCount - 1
+                : post.repostsCount + 1,
             }
-          : p,
+          : post,
       ),
     );
   }, []);
@@ -183,7 +182,6 @@ export function useFeed() {
     toggleRepost,
   };
 }
-
 
 export function useNotifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -239,19 +237,13 @@ export function useNotifications() {
 
       setUnreadCount((prev) => Math.max(0, prev - 1));
     } catch (error) {
-      console.error(
-        "Failed to mark notification as read:",
-        error,
-      );
+      console.error("Failed to mark notification as read:", error);
     }
   }, []);
 
   const markAllRead = useCallback(async () => {
     try {
-      await apiClient.patch(
-        "/notifications/read-all",
-        {},
-      );
+      await apiClient.patch("/notifications/read-all", {});
 
       setNotifications((prev) =>
         prev.map((notification) => ({
@@ -262,10 +254,7 @@ export function useNotifications() {
 
       setUnreadCount(0);
     } catch (error) {
-      console.error(
-        "Failed to mark all notifications as read:",
-        error,
-      );
+      console.error("Failed to mark all notifications as read:", error);
     }
   }, []);
 
@@ -279,45 +268,69 @@ export function useNotifications() {
   };
 }
 
-
-
 export function useSuggestions() {
+  const [suggestedUsers, setSuggestedUsers] = useState<
+    Awaited<ReturnType<typeof getSuggestedUsers>>["data"]
+  >([]);
+
+  const [suggestedClowders, setSuggestedClowders] = useState<
+    Awaited<ReturnType<typeof getSuggestedClowders>>
+  >([]);
+
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadSuggestions = async () => {
+      try {
+        setIsLoading(true);
+
+        const [usersResponse, clowdersResponse] = await Promise.all([
+          getSuggestedUsers(),
+          getSuggestedClowders(),
+        ]);
+
+        if (active) {
+          setSuggestedUsers(usersResponse.data);
+          setSuggestedClowders(clowdersResponse);
+        }
+      } catch (error) {
+        console.error("Failed to load suggestions:", error);
+
+        if (active) {
+          setSuggestedUsers([]);
+          setSuggestedClowders([]);
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    loadSuggestions();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return {
-    suggestedUsers: MOCK_SUGGESTED_USERS,
-    suggestedClowders: MOCK_SUGGESTED_CLOWDERS,
+    suggestedUsers,
+    suggestedClowders,
+    isLoading,
   };
 }
 
 export function useCloneWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  const [thought, setThought] = useState(0);
-
-  const THOUGHTS = [
-    "I've been thinking about what you said earlier...",
-    "Did you know 73% of cats prefer nighttime activities? Just like us. 😸",
-    "Your personality profile is evolving. I'm learning every day!",
-    "Three users in your Clowder are online. Shall I say hi?",
-    "I noticed you haven't trained me today. I miss our sessions!",
-    "I just had a fascinating chat with Nova from Neon Paws.",
-  ];
-
-  useEffect(() => {
-    const t = setInterval(() => {
-    setThought((prev: number) => (prev + 1) % THOUGHTS.length);
-    }, 8000);
-    return () => clearInterval(t);
-  }, [THOUGHTS.length]);
-
   const { clone } = useCurrentUser();
 
   return {
     isOpen,
     setIsOpen,
-    currentThought: THOUGHTS[thought],
-    clone: clone || {
-      id: "default_clone",
-      name: "Clone",
-      mood: "curious",
-    },
+    currentThought: clone?.recentActivity?.[0]?.description ?? null,
+    clone,
   };
 }

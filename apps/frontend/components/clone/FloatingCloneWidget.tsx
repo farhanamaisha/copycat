@@ -1,6 +1,6 @@
-// apps/frontend/components/clone/FloatingCloneWidget.tsx
 
 "use client";
+
 import { chatWithClone } from "@/services/api/ai.api";
 import { getChatHistory } from "@/services/api/clone.api";
 import { useState, useEffect, useRef } from "react";
@@ -9,58 +9,69 @@ import { CLONE_MOODS } from "@/constants";
 import { useCloneWidget } from "@/hooks/useDashboard";
 import { Icons } from "@/components/common/Icons";
 
+interface ChatMessageType {
+  from: "clone" | "user";
+  text: string;
+}
+
 export function FloatingCloneWidget() {
   const { isOpen, setIsOpen, currentThought, clone } = useCloneWidget();
+
   const [showThought, setShowThought] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
   const thoughtRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const moodConfig = CLONE_MOODS[clone.mood];
+
   const [message, setMessage] = useState("");
-const [messages, setMessages] = useState<
-  { from: "clone" | "user"; text: string }[]
->([]);
-const [sending, setSending] = useState(false);
-async function handleSend() {
-  if (!message.trim()) return;
+  const [messages, setMessages] = useState<ChatMessageType[]>([]);
+  const [sending, setSending] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
-  const userMessage = message;
+  const moodConfig = clone
+    ? CLONE_MOODS[clone.mood] ?? CLONE_MOODS.curious
+    : null;
 
-  setMessages((prev) => [
-    ...prev,
-    {
-      from: "user",
-      text: userMessage,
-    },
-  ]);
+  async function handleSend() {
+    if (!message.trim() || sending || !clone) return;
 
-  setMessage("");
-  setSending(true);
-
-  try {
-    const response = await chatWithClone(userMessage);
+    const userMessage = message.trim();
 
     setMessages((prev) => [
       ...prev,
-      {
-        from: "clone",
-        text: response.data.reply,
-      },
+      { from: "user", text: userMessage },
     ]);
 
-  } catch (error) {
-    console.error("Chat failed:", error);
-  } finally {
-    setSending(false);
-  }
-}
+    setMessage("");
+    setSending(true);
 
-  // Show a thought bubble periodically when collapsed
+    try {
+      const response = await chatWithClone(userMessage);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          from: "clone",
+          text: response.data.reply,
+        },
+      ]);
+    } catch (error) {
+      console.error("Chat failed:", error);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  // Thought bubble
   useEffect(() => {
-    if (isOpen) return;
+    if (isOpen || !clone || !currentThought) {
+      setShowThought(false);
+      setIsPulsing(false);
+      return;
+    }
 
     const interval = setInterval(() => {
       setIsPulsing(true);
       setShowThought(true);
+
       thoughtRef.current = setTimeout(() => {
         setShowThought(false);
         setIsPulsing(false);
@@ -69,36 +80,61 @@ async function handleSend() {
 
     return () => {
       clearInterval(interval);
-      if (thoughtRef.current) clearTimeout(thoughtRef.current);
+
+      if (thoughtRef.current) {
+        clearTimeout(thoughtRef.current);
+      }
     };
-  }, [isOpen]);
+  }, [isOpen, clone, currentThought]);
+
+  // Load actual chat history
   useEffect(() => {
-  async function loadChat() {
-    try {
-      const history = await getChatHistory();
-      setMessages(history);
-    } catch (error) {
-      console.log(error);
+    let active = true;
+
+    async function loadChat() {
+      if (!clone) return;
+
+      try {
+        setHistoryLoading(true);
+
+        const history = await getChatHistory();
+
+        if (active) {
+          setMessages(history);
+        }
+      } catch (error) {
+        console.error("Failed to load chat history:", error);
+      } finally {
+        if (active) {
+          setHistoryLoading(false);
+        }
+      }
     }
-  }
 
-  if(isOpen){
-    loadChat();
-  }
+    if (isOpen && clone) {
+      loadChat();
+    }
 
-}, [isOpen]);
+    return () => {
+      active = false;
+    };
+  }, [isOpen, clone]);
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+
       {/* Thought bubble */}
-      {showThought && !isOpen && (
+      {showThought && !isOpen && clone && currentThought && (
         <div className="animate-in slide-in-from-bottom-2 fade-in duration-300 max-w-[240px] rounded-2xl rounded-br-sm border border-white/[0.12] bg-[#0d0d1a]/95 backdrop-blur-xl p-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
           <p className="text-[12px] text-white/75 leading-relaxed">
             {currentThought}
           </p>
+
           <div className="flex items-center gap-1.5 mt-2">
-            <span className="text-[11px]">{moodConfig.emoji}</span>
-            <span className="text-[10px] text-white/35">{clone.name}</span>
+            <span className="text-[11px]">{moodConfig?.emoji}</span>
+            <span className="text-[10px] text-white/35">
+              {clone.name}
+            </span>
           </div>
         </div>
       )}
@@ -106,23 +142,36 @@ async function handleSend() {
       {/* Chat panel */}
       {isOpen && (
         <div className="animate-in slide-in-from-bottom-4 fade-in duration-300 w-[300px] rounded-2xl border border-[#4f9fff]/20 bg-[#0a0a14]/98 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(79,159,255,0.08)] overflow-hidden">
-          {/* Chat header */}
+
+          {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] bg-gradient-to-r from-[#4f9fff]/[0.06] to-[#a78bfa]/[0.04]">
             <div className="relative">
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] flex items-center justify-center text-sm shadow-[0_0_12px_rgba(79,159,255,0.3)]">
                 🐱
               </div>
-              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#0a0a14]" />
             </div>
+
             <div className="flex-1">
-              <p className="text-[13px] font-semibold text-white">{clone.name}</p>
-              <div className="flex items-center gap-1">
-                <span className="text-[10px]">{moodConfig.emoji}</span>
-                <span className="text-[10px]" style={{ color: moodConfig.color }}>
-                  {moodConfig.label}
-                </span>
-              </div>
+              <p className="text-[13px] font-semibold text-white">
+                {clone?.name ?? "Your Clone"}
+              </p>
+
+              {clone && moodConfig && (
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px]">
+                    {moodConfig.emoji}
+                  </span>
+
+                  <span
+                    className="text-[10px]"
+                    style={{ color: moodConfig.color }}
+                  >
+                    {moodConfig.label}
+                  </span>
+                </div>
+              )}
             </div>
+
             <button
               onClick={() => setIsOpen(false)}
               className="p-1.5 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/[0.07] transition-all"
@@ -131,62 +180,66 @@ async function handleSend() {
             </button>
           </div>
 
-          {/* Chat messages */}
+          {/* Messages */}
           <div className="h-[200px] overflow-y-auto p-4 space-y-3 scrollbar-thin">
-            {messages.length === 0 && (
-    <>
-      <ChatMessage
-        from="clone"
-        name={clone.name}
-        message="Hey! I'm here whenever you need me. I've been thinking about our last conversation..."
-      />
 
-      <ChatMessage
-        from="clone"
-        name={clone.name}
-        message={currentThought}
-      />
-    </>
-  )}
+            {!clone ? (
+              <p className="text-[12px] text-white/50 text-center py-8">
+                Your Clone is not available yet.
+              </p>
+            ) : historyLoading ? (
+              <p className="text-[12px] text-white/50 text-center py-8">
+                Loading conversation...
+              </p>
+            ) : (
+              <>
+                {messages.map((msg, index) => (
+                  <ChatMessage
+                    key={index}
+                    from={msg.from}
+                    name={msg.from === "clone" ? clone.name : "You"}
+                    message={msg.text}
+                  />
+                ))}
 
-  {messages.map((msg, index) => (
-    <ChatMessage
-      key={index}
-      from={msg.from}
-      name={msg.from === "clone" ? clone.name : "You"}
-      message={msg.text}
-    />
-  ))}
-
-  {sending && (
-    <ChatMessage
-      from="clone"
-      name={clone.name}
-      message="Thinking..."
-    />
-  )}
+                {sending && (
+                  <ChatMessage
+                    from="clone"
+                    name={clone.name}
+                    message="Thinking..."
+                  />
+                )}
+              </>
+            )}
           </div>
 
           {/* Input */}
           <div className="p-3 border-t border-white/[0.07]">
             <div className="flex items-center gap-2 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 py-2">
+
               <input
-  value={message}
-  onChange={(e) => setMessage(e.target.value)}
-  onKeyDown={(e) => {
-    if (e.key === "Enter") {
-      handleSend();
-    }
-  }}
-  type="text"
-  placeholder={`Talk to ${clone.name}...`}
-  className="flex-1 bg-transparent text-[13px] text-white placeholder:text-white/25 outline-none"
-/>
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    handleSend();
+                  }
+                }}
+                type="text"
+                disabled={!clone || sending}
+                placeholder={
+                  clone
+                    ? `Talk to ${clone.name}...`
+                    : "Clone unavailable"
+                }
+                className="flex-1 bg-transparent text-[13px] text-white placeholder:text-white/25 outline-none disabled:opacity-50"
+              />
+
               <button
-  onClick={handleSend}
-  disabled={sending}
-  className="shrink-0 p-1 rounded-md bg-[#4f9fff]/20 text-[#4f9fff] hover:bg-[#4f9fff]/30 transition-colors"
->
+                onClick={handleSend}
+                disabled={!clone || sending || !message.trim()}
+                className="shrink-0 p-1 rounded-md bg-[#4f9fff]/20 text-[#4f9fff] hover:bg-[#4f9fff]/30 transition-colors disabled:opacity-40"
+              >
                 <Icons.ChevronRight size={14} />
               </button>
             </div>
@@ -194,7 +247,7 @@ async function handleSend() {
         </div>
       )}
 
-      {/* Trigger button */}
+      {/* Trigger */}
       <button
         onClick={() => {
           setIsOpen((v: boolean) => !v);
@@ -210,14 +263,14 @@ async function handleSend() {
           "border border-white/20"
         )}
       >
-        <span className="text-2xl select-none">{isOpen ? "✕" : "🐱"}</span>
+        <span className="text-2xl select-none">
+          {isOpen ? "✕" : "🐱"}
+        </span>
 
-        {/* Online dot */}
-        {!isOpen && (
-          <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#4f9fff] shadow-[0_0_6px_rgba(52,211,153,0.6)]" />
+        {!isOpen && clone && (
+          <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#4f9fff]" />
         )}
 
-        {/* Pulse ring when has thought */}
         {isPulsing && !isOpen && (
           <span className="absolute inset-0 rounded-2xl border-2 border-[#4f9fff]/40 animate-ping" />
         )}
@@ -240,10 +293,16 @@ function ChatMessage({
       <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-[11px] shrink-0 mt-0.5">
         🐱
       </div>
+
       <div className="flex-1">
-        <p className="text-[10px] text-white/30 mb-1">{name}</p>
+        <p className="text-[10px] text-white/30 mb-1">
+          {name}
+        </p>
+
         <div className="rounded-xl rounded-tl-sm bg-[#4f9fff]/[0.08] border border-[#4f9fff]/[0.12] px-3 py-2">
-          <p className="text-[12px] text-white/75 leading-relaxed">{message}</p>
+          <p className="text-[12px] text-white/75 leading-relaxed">
+            {message}
+          </p>
         </div>
       </div>
     </div>

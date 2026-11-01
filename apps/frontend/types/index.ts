@@ -155,28 +155,14 @@ export type PostType =
 
 export interface Clowder {
   id: string;
-
   name: string;
   slug: string;
-
-  description: string;
-
+  description: string | null;
   avatarUrl: string | null;
-  bannerUrl: string | null;
-
   membersCount: number;
-  postsCount: number;
-
   isJoined: boolean;
-
-  category: string;
-  tags: string[];
-
-  isPrivate: boolean;
-
   createdAt: string;
 }
-
 // ─────────────────────────────────────────────────────────────
 // Notification
 // ─────────────────────────────────────────────────────────────

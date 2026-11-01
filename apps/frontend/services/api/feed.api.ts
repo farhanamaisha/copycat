@@ -1,51 +1,72 @@
-// apps/frontend/services/api/feed.api.ts
+
 import { apiClient } from "./client";
-import type { Post, PaginatedResponse } from "@/types";
+
+export interface BackendPostAuthor {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface BackendPost {
+  id: string;
+  author: BackendPostAuthor;
+  content: string;
+  tags: string[];
+  likesCount: number;
+  isLiked: boolean;
+  isBookmarked: boolean;
+  isReposted: boolean;
+  repostsCount: number;
+  commentsCount: number;
+  comments: unknown[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 export async function getFeed(params?: {
-  page?: number;
   limit?: number;
-  type?: string;
-  sortBy?: string;
-}): Promise<PaginatedResponse<Post>> {
+  offset?: number;
+}): Promise<BackendPost[]> {
   const query = new URLSearchParams();
-  if (params?.page) query.set("page", String(params.page));
-  if (params?.limit) query.set("limit", String(params.limit));
-  if (params?.type && params.type !== "all") query.set("type", params.type);
-  if (params?.sortBy) query.set("sortBy", params.sortBy);
+
+  if (params?.limit !== undefined) {
+    query.set("limit", String(params.limit));
+  }
+
+  if (params?.offset !== undefined) {
+    query.set("offset", String(params.offset));
+  }
+
   const qs = query.toString();
-  return apiClient.get<PaginatedResponse<Post>>(`/feed${qs ? `?${qs}` : ""}`);
+
+  return apiClient.get<BackendPost[]>(
+    `/posts/feed${qs ? `?${qs}` : ""}`,
+  );
+}
+
+export async function getUserPosts(
+  userId: string,
+): Promise<BackendPost[]> {
+  return apiClient.get<BackendPost[]>(
+    `/posts/user/${encodeURIComponent(userId)}`,
+  );
 }
 
 export async function createPost(data: {
   content: string;
-  type?: string;
-  clowderId?: string;
   tags?: string[];
-}): Promise<Post> {
-  return apiClient.post<Post>("/posts", data);
+}): Promise<BackendPost> {
+  return apiClient.post<BackendPost>("/posts", data);
 }
 
-export async function likePost(postId: string): Promise<void> {
-  return apiClient.post(`/posts/${postId}/like`, {});
-}
-
-export async function unlikePost(postId: string): Promise<void> {
-  return apiClient.delete(`/posts/${postId}/like`);
-}
-
-export async function repostPost(postId: string): Promise<void> {
-  return apiClient.post(`/posts/${postId}/repost`, {});
-}
-
-export async function bookmarkPost(postId: string): Promise<void> {
-  return apiClient.post(`/posts/${postId}/bookmark`, {});
-}
-
-export async function unbookmarkPost(postId: string): Promise<void> {
-  return apiClient.delete(`/posts/${postId}/bookmark`);
+export async function likePost(postId: string): Promise<BackendPost> {
+  return apiClient.post<BackendPost>(
+    `/posts/${postId}/like`,
+    {},
+  );
 }
 
 export async function deletePost(postId: string): Promise<void> {
-  return apiClient.delete(`/posts/${postId}`);
+  await apiClient.delete(`/posts/${postId}`);
 }

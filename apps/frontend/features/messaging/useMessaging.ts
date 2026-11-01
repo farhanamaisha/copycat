@@ -1,185 +1,220 @@
-// apps/frontend/features/messaging/useMessaging.ts
+
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
-import { MOCK_CONVERSATIONS } from "@/lib/systemsMockData";
-import { apiRequest } from "@/lib/api";
-import type { Conversation, ChatMessage, SendMessageInput } from "@/types/systems";
+import {
+  getConversations,
+  sendMessage as sendDirectMessage,
+  type DirectMessage,
+} from "@/services/api/message.api";
+import type {
+  Conversation,
+  ChatMessage,
+  SendMessageInput,
+} from "@/types/systems";
 
-function readStoredConversations() {
-  if (typeof window === "undefined") return null;
-
-  try {
-    const stored = window.localStorage.getItem("copy-cat-conversations");
-    return stored ? (JSON.parse(stored) as Conversation[]) : null;
-  } catch {
-    return null;
-  }
+function mapMessage(message: DirectMessage): ChatMessage {
+  return {
+    ...message,
+    type: "text",
+    attachments: [],
+    reactions: [],
+  };
 }
 
-function readStoredActiveConversationId() {
-  if (typeof window === "undefined") return null;
+function mapConversation(
+  remote: Awaited<ReturnType<typeof getConversations>>[number]
+): Conversation {
+  const participant = remote.participant;
 
-  try {
-    return window.localStorage.getItem("copy-cat-active-conversation");
-  } catch {
-    return null;
-  }
+  const lastMessage: ChatMessage | null = remote.lastMessage
+    ? {
+        id: remote.lastMessage.id,
+        conversationId: remote.id,
+        senderId: remote.lastMessage.senderId,
+        senderName:
+          remote.lastMessage.senderId === participant.id
+            ? participant.displayName
+            : "You",
+        senderAvatar:
+          remote.lastMessage.senderId === participant.id
+            ? participant.avatarUrl ?? null
+            : null,
+        content: remote.lastMessage.content,
+        type: "text",
+        attachments: [],
+        reactions: [],
+        isRead: remote.lastMessage.isRead,
+        isEdited: false,
+        createdAt: remote.lastMessage.createdAt,
+        updatedAt: remote.lastMessage.createdAt,
+      }
+    : null;
+
+  return {
+    id: remote.id,
+    type: "direct",
+    name: participant.displayName,
+    avatarUrl: participant.avatarUrl ?? null,
+    participants: [
+      {
+        id: participant.id,
+        username: participant.username,
+        displayName: participant.displayName,
+        avatarUrl: participant.avatarUrl ?? null,
+        isOnline: false,
+        lastSeen: "",
+      },
+    ],
+    lastMessage,
+    unreadCount: remote.unreadCount,
+    isTyping: false,
+    typingUsers: [],
+    isPinned: false,
+    isMuted: false,
+    updatedAt: remote.updatedAt,
+    createdAt: remote.updatedAt,
+  };
 }
 
-/**
- * useMessaging — manages conversation list and active chat state.
- *
- * The hook now keeps the conversation list in sync locally and remembers the
- * last selected conversation for a smoother experience.
- */
 export function useMessaging() {
-  const [conversations, setConversations] = useState<Conversation[]>(() => {
-    const storedConversations = readStoredConversations();
-    return storedConversations?.length ? storedConversations : MOCK_CONVERSATIONS;
-  });
-  const [activeConversation, setActiveConversation] = useState<Conversation | null>(() => {
-    const storedConversations = readStoredConversations();
-    const storedActiveConversationId = readStoredActiveConversationId();
-    const fallback = storedConversations?.find((conversation) => conversation.type === "clone_channel") ?? storedConversations?.[0] ?? null;
-
-    if (!storedActiveConversationId) {
-      return fallback;
-    }
-
-    return storedConversations?.find((conversation) => conversation.id === storedActiveConversationId) ?? fallback;
-  });
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [activeConversation, setActiveConversation] =
+    useState<Conversation | null>(null);
   const [isConnected, setIsConnected] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    const syncConversations = async () => {
+    async function loadConversations() {
       try {
-        const payload = await apiRequest<{ conversations?: Conversation[] }>('/messages/conversations');
-        const remoteConversations = payload.conversations ?? [];
+        setError(null);
 
-        if (isMounted && remoteConversations.length > 0) {
-          setConversations(remoteConversations);
-          setIsConnected(true);
-        }
-      } catch {
-        if (isMounted) {
-          setIsConnected(false);
-        }
+        const result = await getConversations();
+        const mapped = result.map(mapConversation);
+
+        if (!isMounted) return;
+
+        setConversations(mapped);
+        setActiveConversation((current) => {
+          if (!current) return mapped[0] ?? null;
+
+          return mapped.find((item) => item.id === current.id) ?? mapped[0] ?? null;
+        });
+
+        setIsConnected(true);
+      } catch (err) {
+        if (!isMounted) return;
+
+        setIsConnected(false);
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not load conversations."
+        );
       }
-    };
+    }
 
-    const timer = window.setTimeout(() => {
-      void syncConversations();
-      setIsConnected(true);
-    }, 250);
+    void loadConversations();
 
     return () => {
       isMounted = false;
-      window.clearTimeout(timer);
-      setIsConnected(false);
     };
   }, []);
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem("copy-cat-conversations", JSON.stringify(conversations));
-    }
-  }, [conversations]);
+  const selectConversation = useCallback((conversation: Conversation) => {
+    setActiveConversation(conversation);
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && activeConversation) {
-      window.localStorage.setItem("copy-cat-active-conversation", activeConversation.id);
-    }
-  }, [activeConversation]);
-
-  const selectConversation = useCallback((conv: Conversation) => {
-    setActiveConversation(conv);
-    setConversations((prev: Conversation[]) =>
-      prev.map((c: Conversation) =>
-        c.id === conv.id ? { ...c, unreadCount: 0, isTyping: false } : c
+    setConversations((previous) =>
+      previous.map((item) =>
+        item.id === conversation.id
+          ? { ...item, unreadCount: 0 }
+          : item
       )
     );
   }, []);
 
   const sendMessage = useCallback(
-    async (input: SendMessageInput) => {
-      const newMsg: ChatMessage = {
-        id: `msg_${Date.now()}`,
-        conversationId: input.conversationId,
-        senderId: "usr_01",
-        senderName: "Cosmic Whisker",
-        senderAvatar: null,
-        content: input.content,
-        type: input.type ?? "text",
-        attachments: [],
-        reactions: [],
-        isRead: false,
-        isEdited: false,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-
-      setConversations((prev: Conversation[]) =>
-        prev.map((c: Conversation) =>
-          c.id === input.conversationId
-            ? { ...c, lastMessage: newMsg, updatedAt: newMsg.createdAt, isTyping: false }
-            : c
-        )
+    async (input: SendMessageInput): Promise<ChatMessage> => {
+      const conversation = conversations.find(
+        (item) => item.id === input.conversationId
       );
 
-      try {
-        await apiRequest<{ success: boolean }>('/messages', {
-          method: 'POST',
-          body: JSON.stringify({
-            recipientId: input.conversationId,
-            content: input.content,
-          }),
-        });
-      } catch {
-        // Fall back to the local optimistic message state if the backend is unavailable.
+      if (!conversation || conversation.type !== "direct") {
+        throw new Error("This conversation type is not supported.");
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 180));
-      return newMsg;
-    },
-    []
-  );
+      if (input.type && input.type !== "text") {
+        throw new Error("Only text messages are currently supported.");
+      }
 
-  const markTyping = useCallback((conversationId: string) => {
-    setConversations((prev: Conversation[]) =>
-      prev.map((c: Conversation) =>
-        c.id === conversationId ? { ...c, isTyping: true, typingUsers: ["Cosmic Whisker"] } : c
-      )
-    );
+      if (input.attachments?.length) {
+        throw new Error("Message attachments are not currently supported.");
+      }
 
-    window.setTimeout(() => {
-      setConversations((prev: Conversation[]) =>
-        prev.map((c: Conversation) =>
-          c.id === conversationId ? { ...c, isTyping: false, typingUsers: [] } : c
+      const recipientId = conversation.participants[0]?.id;
+
+      if (!recipientId) {
+        throw new Error("Conversation recipient was not found.");
+      }
+
+      const response = await sendDirectMessage(
+        recipientId,
+        input.content.trim()
+      );
+
+      const newMessage = mapMessage(response);
+
+      setConversations((previous) =>
+        previous.map((item) =>
+          item.id === input.conversationId
+            ? {
+                ...item,
+                lastMessage: newMessage,
+                updatedAt: newMessage.createdAt,
+              }
+            : item
         )
       );
-    }, 1400);
-  }, []);
+
+      setActiveConversation((previous) =>
+        previous?.id === input.conversationId
+          ? {
+              ...previous,
+              lastMessage: newMessage,
+              updatedAt: newMessage.createdAt,
+            }
+          : previous
+      );
+
+      return newMessage;
+    },
+    [conversations]
+  );
 
   const totalUnread = conversations.reduce(
-    (sum: number, c: Conversation) => sum + c.unreadCount,
+    (sum, conversation) => sum + conversation.unreadCount,
     0
   );
 
+  // These actions are local UI state only; the backend has no such endpoints.
   const pinConversation = useCallback((id: string) => {
-    setConversations((prev: Conversation[]) =>
-      prev.map((c: Conversation) =>
-        c.id === id ? { ...c, isPinned: !c.isPinned } : c
+    setConversations((previous) =>
+      previous.map((item) =>
+        item.id === id
+          ? { ...item, isPinned: !item.isPinned }
+          : item
       )
     );
   }, []);
 
   const muteConversation = useCallback((id: string) => {
-    setConversations((prev: Conversation[]) =>
-      prev.map((c: Conversation) =>
-        c.id === id ? { ...c, isMuted: !c.isMuted } : c
+    setConversations((previous) =>
+      previous.map((item) =>
+        item.id === id
+          ? { ...item, isMuted: !item.isMuted }
+          : item
       )
     );
   }, []);
@@ -188,10 +223,10 @@ export function useMessaging() {
     conversations,
     activeConversation,
     isConnected,
+    error,
     totalUnread,
     selectConversation,
     sendMessage,
-    markTyping,
     pinConversation,
     muteConversation,
   };

@@ -1,4 +1,3 @@
-// apps/frontend/constants/index.ts
 
 export const APP_NAME = "Copy Cat";
 export const APP_TAGLINE = "Your AI. Your Clone. Your World.";
@@ -73,13 +72,4 @@ export const SIDEBAR_NAV = [
   { id: "notifications", label: "Notifications", href: ROUTES.NOTIFICATIONS, icon: "notifications" },
   { id: "train", label: "Train Clone", href: ROUTES.TRAIN_CLONE, icon: "train" },
   { id: "memory", label: "Clone Memory", href: ROUTES.CLONE_MEMORY, icon: "memory" },
-] as const;
-
-export const MOCK_CLONE_THOUGHTS = [
-  "I've been thinking about what you said earlier...",
-  "Did you know that 73% of cats prefer nighttime activities? Just like us.",
-  "I learned something new from your last post! Want to discuss?",
-  "Your personality profile is evolving. I'm becoming more like you every day.",
-  "Three users in your Clowder are online. Shall I say hi?",
-  "I noticed you haven't trained me today. I miss our sessions! 😸",
 ] as const;
