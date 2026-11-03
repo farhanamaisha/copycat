@@ -1,0 +1,168 @@
+
+import { BadRequestException } from '@nestjs/common';
+import { TrainingService } from './training.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { AiService } from '../ai/ai.service';
+import { NotificationsService } from '../notifications/notifications.service';
+
+describe('TrainingService - Training Data Quality Gate', () => {
+  let service: TrainingService;
+  let prisma: any;
+  let aiService: any;
+  let notificationsService: any;
+
+  const validResponse = 'I prefer thoughtful and detailed answers.';
+
+  beforeEach(() => {
+    prisma = {
+      trainingSession: {
+        findMany: jest.fn().mockResolvedValue([]),
+        create: jest.fn(),
+      },
+      clone: {
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      cloneMemory: {
+        create: jest.fn(),
+      },
+      traitScore: {
+        update: jest.fn(),
+        create: jest.fn(),
+      },
+    };
+
+    aiService = {
+      analyzeTrainingResponse: jest.fn(),
+    };
+
+    notificationsService = {
+      createNotification: jest.fn(),
+    };
+
+    service = new TrainingService(
+      prisma as PrismaService,
+      aiService as AiService,
+      notificationsService as NotificationsService,
+    );
+  });
+
+  describe('validateResponse', () => {
+    it('accepts a valid response and trims whitespace', () => {
+      const result = (service as any).validateResponse(
+        `  ${validResponse}  `,
+      );
+
+      expect(result).toBe(validResponse);
+    });
+
+    it('rejects responses shorter than 20 characters', () => {
+      expect(() =>
+        (service as any).validateResponse('I like cats'),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects responses with fewer than three words', () => {
+      expect(() =>
+        (service as any).validateResponse(
+          'Extraordinarily detailed',
+        ),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects responses containing excessive repeated characters', () => {
+      const repeatedResponse =
+        'aaaaaaaaaa aaaaaaaaaa aaaaaaaaaa';
+
+      expect(() =>
+        (service as any).validateResponse(repeatedResponse),
+      ).toThrow(BadRequestException);
+    });
+
+    it('rejects responses exceeding 5000 characters', () => {
+      const longResponse = 'word '.repeat(1100);
+
+      expect(() =>
+        (service as any).validateResponse(longResponse),
+      ).toThrow(BadRequestException);
+    });
+  });
+
+  describe('checkDuplicateResponse', () => {
+    it('rejects a response already used in a recent session', async () => {
+      prisma.trainingSession.findMany.mockResolvedValue([
+        { response: validResponse },
+      ]);
+
+      await expect(
+        (service as any).checkDuplicateResponse(
+          'user-1',
+          validResponse,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('allows a new response', async () => {
+      prisma.trainingSession.findMany.mockResolvedValue([]);
+
+      await expect(
+        (service as any).checkDuplicateResponse(
+          'user-1',
+          validResponse,
+        ),
+      ).resolves.toBeUndefined();
+    });
+  });
+
+  describe('submitTrainingSession', () => {
+    it('rejects invalid input before calling the AI service', async () => {
+      await expect(
+        service.submitTrainingSession(
+          'user-1',
+          'Describe yourself',
+          'I like cats',
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(
+        aiService.analyzeTrainingResponse,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('rejects low-quality AI training data without saving a session', async () => {
+      prisma.clone.findUnique.mockResolvedValue({
+        id: 'clone-1',
+        personalityProgress: 10,
+        traits: [],
+      });
+
+      aiService.analyzeTrainingResponse.mockResolvedValue({
+        quality: 'low',
+        analysis: 'The response lacks meaningful detail.',
+        traitDeltas: {},
+        memory: null,
+        memoryImportance: 0,
+      });
+
+      await expect(
+        service.submitTrainingSession(
+          'user-1',
+          'Describe your personality',
+          validResponse,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(
+        prisma.trainingSession.create,
+      ).not.toHaveBeenCalled();
+
+      expect(
+        prisma.cloneMemory.create,
+      ).not.toHaveBeenCalled();
+
+      expect(
+        notificationsService.createNotification,
+      ).not.toHaveBeenCalled();
+    });
+  });
+});

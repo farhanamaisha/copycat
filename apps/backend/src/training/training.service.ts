@@ -1,22 +1,106 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiService } from '../ai/ai.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class TrainingService {
+  private readonly MIN_RESPONSE_LENGTH = 20;
+  private readonly MAX_RESPONSE_LENGTH = 5000;
+  private readonly DUPLICATE_CHECK_LIMIT = 50;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly aiService: AiService,
     private readonly notificationsService: NotificationsService,
   ) {}
 
+  private validateResponse(response: string): string {
+    const cleanedResponse = response.trim();
+
+    if (cleanedResponse.length < this.MIN_RESPONSE_LENGTH) {
+      throw new BadRequestException(
+        `Training response must contain at least ${this.MIN_RESPONSE_LENGTH} characters.`,
+      );
+    }
+
+    if (cleanedResponse.length > this.MAX_RESPONSE_LENGTH) {
+      throw new BadRequestException(
+        `Training response cannot exceed ${this.MAX_RESPONSE_LENGTH} characters.`,
+      );
+    }
+
+    const normalized = cleanedResponse.replace(/\s+/g, ' ').toLowerCase();
+    const words = normalized.split(' ');
+
+    if (words.length < 3) {
+      throw new BadRequestException(
+        'Please provide a meaningful response with at least three words.',
+      );
+    }
+
+    const charactersOnly = normalized.replace(/[^a-z0-9]/g, '');
+
+    if (charactersOnly.length >= 20) {
+      const uniqueCharacters = new Set(charactersOnly).size;
+      const diversity = uniqueCharacters / charactersOnly.length;
+
+      if (diversity < 0.15) {
+        throw new BadRequestException(
+          'Your response contains too many repeated characters. Please provide meaningful training data.',
+        );
+      }
+    }
+
+    return cleanedResponse;
+  }
+
+  private async checkDuplicateResponse(
+    userId: string,
+    response: string,
+  ): Promise<void> {
+    const recentSessions = await this.prisma.trainingSession.findMany({
+      where: { userId },
+      select: { response: true },
+      orderBy: { createdAt: 'desc' },
+      take: this.DUPLICATE_CHECK_LIMIT,
+    });
+
+    const normalizedResponse = response
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+
+    const isDuplicate = recentSessions.some(
+      (session) =>
+        session.response.trim().replace(/\s+/g, ' ').toLowerCase() ===
+        normalizedResponse,
+    );
+
+    if (isDuplicate) {
+      throw new BadRequestException(
+        'This response has already been used in a recent training session. Please provide a new response.',
+      );
+    }
+  }
+
   async submitTrainingSession(
     userId: string,
     prompt: string,
     response: string,
   ) {
-    // Get the user's Clone
+    // Validate training input before processing.
+    const cleanedResponse = this.validateResponse(response);
+
+    // Reject duplicate training responses.
+    await this.checkDuplicateResponse(userId, cleanedResponse);
+
+    // Get the user's Clone.
     const clone = await this.prisma.clone.findUnique({
       where: { userId },
       include: { traits: true },
@@ -28,44 +112,59 @@ export class TrainingService {
       );
     }
 
-    // Analyze with Gemini
+    // Analyze valid training data with Gemini.
     const analysis = await this.aiService.analyzeTrainingResponse(
       prompt,
-      response,
+      cleanedResponse,
     );
 
-    // Calculate points from quality
+    // Reject low-quality training data.
+    if (analysis.quality === 'low') {
+      throw new BadRequestException(
+        'Training quality is too low. Please provide a more detailed and meaningful response.',
+      );
+    }
+
     const pointsEarned =
       analysis.quality === 'excellent'
         ? 10
         : analysis.quality === 'high'
           ? 7
-          : analysis.quality === 'medium'
-            ? 4
-            : 1;
+          : 4;
 
-    // Save training session to DB
+    // Only high-confidence training updates Clone traits.
+    const canUpdateTraits =
+      analysis.quality === 'excellent' || analysis.quality === 'high';
+
+    const approvedTraitDeltas = canUpdateTraits
+      ? analysis.traitDeltas
+      : {};
+
+    // Save the accepted training session.
     const session = await this.prisma.trainingSession.create({
       data: {
         userId,
         prompt,
-        response,
+        response: cleanedResponse,
         analysis: JSON.stringify({
           summary: analysis.analysis,
           quality: analysis.quality,
         }),
         pointsEarned,
         traitsImproved: {
-          create: Object.entries(analysis.traitDeltas)
+          create: Object.entries(approvedTraitDeltas)
             .filter(([, delta]) => delta !== 0)
-            .map(([traitName, delta]) => ({ traitName, delta })),
+            .map(([traitName, delta]) => ({
+              traitName,
+              delta,
+            })),
         },
       },
       include: { traitsImproved: true },
     });
 
-    // Save important personal memory
-    if (analysis.memory) {
+    // Save important memories only from high-quality training.
+    if (canUpdateTraits && analysis.memory) {
       await this.prisma.cloneMemory.create({
         data: {
           cloneId: clone.id,
@@ -75,11 +174,13 @@ export class TrainingService {
       });
     }
 
-    // Update Clone trait scores
-    for (const [traitName, delta] of Object.entries(analysis.traitDeltas)) {
+    // Update Clone traits only when training quality is high or excellent.
+    for (const [traitName, delta] of Object.entries(approvedTraitDeltas)) {
       if (delta === 0) continue;
 
-      const existing = clone.traits.find((t) => t.name === traitName);
+      const existing = clone.traits.find(
+        (trait) => trait.name === traitName,
+      );
 
       if (existing) {
         await this.prisma.traitScore.update({
@@ -99,15 +200,17 @@ export class TrainingService {
       }
     }
 
-    // Update Clone overall progress and training count
+    // Update Clone training progress.
+    const progressIncrease =
+      analysis.quality === 'excellent'
+        ? 2
+        : analysis.quality === 'high'
+          ? 1
+          : 0.5;
+
     const newProgress = Math.min(
       100,
-      clone.personalityProgress +
-        (analysis.quality === 'excellent'
-          ? 2
-          : analysis.quality === 'high'
-            ? 1
-            : 0.5),
+      clone.personalityProgress + progressIncrease,
     );
 
     await this.prisma.clone.update({
@@ -119,13 +222,13 @@ export class TrainingService {
       },
     });
 
-    // Fetch updated Clone to return fresh state
+    // Fetch updated Clone.
     const updatedClone = await this.prisma.clone.findUnique({
       where: { id: clone.id },
       include: { traits: true },
     });
 
-    // Create training completion notification
+    // Create training completion notification.
     await this.notificationsService.createNotification({
       userId,
       type: 'TRAINING_COMPLETE',
@@ -138,9 +241,9 @@ export class TrainingService {
       session: {
         id: session.id,
         prompt,
-        userResponse: response,
+        userResponse: cleanedResponse,
         aiAnalysis: analysis.analysis,
-        traitDeltas: analysis.traitDeltas,
+        traitDeltas: approvedTraitDeltas,
         pointsEarned,
         quality: analysis.quality,
         createdAt: session.createdAt,
@@ -157,23 +260,31 @@ export class TrainingService {
       take: 20,
     });
 
-    return sessions.map((s) => ({
-      id: s.id,
-      prompt: s.prompt,
-      userResponse: s.response,
-      aiAnalysis: s.analysis
-        ? (JSON.parse(s.analysis) as { summary: string }).summary
-        : '',
-      quality: s.analysis
-        ? (JSON.parse(s.analysis) as { quality: string }).quality
-        : 'medium',
-      traitDeltas: s.traitsImproved.reduce<Record<string, number>>(
-        (acc, t) => ({ ...acc, [t.traitName]: t.delta }),
-        {},
-      ),
-      pointsEarned: s.pointsEarned,
-      createdAt: s.createdAt,
-    }));
+    return sessions.map((session) => {
+      const analysisData = session.analysis
+        ? (JSON.parse(session.analysis) as {
+            summary: string;
+            quality: string;
+          })
+        : { summary: '', quality: 'medium' };
+
+      return {
+        id: session.id,
+        prompt: session.prompt,
+        userResponse: session.response,
+        aiAnalysis: analysisData.summary,
+        quality: analysisData.quality,
+        traitDeltas: session.traitsImproved.reduce<Record<string, number>>(
+          (acc, trait) => ({
+            ...acc,
+            [trait.traitName]: trait.delta,
+          }),
+          {},
+        ),
+        pointsEarned: session.pointsEarned,
+        createdAt: session.createdAt,
+      };
+    });
   }
 
   async getMyClone(userId: string) {
@@ -182,7 +293,9 @@ export class TrainingService {
       include: { traits: true },
     });
 
-    if (!clone) throw new NotFoundException('Clone not found.');
+    if (!clone) {
+      throw new NotFoundException('Clone not found.');
+    }
 
     return clone;
   }
