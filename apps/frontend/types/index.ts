@@ -27,6 +27,7 @@ export interface User {
     name: string;
     level: number;
     mood?: string;
+    avatarConfig?: string | null;
   } | null;
 }
 

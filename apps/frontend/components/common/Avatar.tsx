@@ -3,12 +3,18 @@
 
 import { useState } from "react";
 import { cn, getInitials } from "@/lib/utils";
+import {
+  CloneAvatarSVG,
+  normalizeCloneAvatarConfig,
+} from "@/components/avatar/CloneAvatarRenderer";
+import type { CloneAvatarConfig } from "@/types/clone-avatar";
 
 interface AvatarProps {
   src?: string | null;
   name: string;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   isClone?: boolean;
+  cloneAvatarConfig?: string | CloneAvatarConfig | null;
   isOnline?: boolean;
   className?: string;
 }
@@ -19,6 +25,14 @@ const sizeMap = {
   md: "w-10 h-10 text-sm",
   lg: "w-14 h-14 text-lg",
   xl: "w-20 h-20 text-2xl",
+};
+
+const sizePixels = {
+  xs: 24,
+  sm: 32,
+  md: 40,
+  lg: 56,
+  xl: 80,
 };
 
 const onlineDotSize = {
@@ -34,6 +48,7 @@ export function Avatar({
   name,
   size = "md",
   isClone = false,
+  cloneAvatarConfig,
   isOnline,
   className,
 }: AvatarProps) {
@@ -55,7 +70,12 @@ export function Avatar({
             : "bg-gradient-to-br from-white/10 to-white/5 border border-white/10"
         )}
       >
-        {imageSrc && failedSrc !== imageSrc ? (
+        {isClone ? (
+          <CloneAvatarSVG
+            config={normalizeCloneAvatarConfig(cloneAvatarConfig)}
+            size={sizePixels[size]}
+          />
+        ) : imageSrc && failedSrc !== imageSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={imageSrc}
@@ -63,8 +83,6 @@ export function Avatar({
             className="w-full h-full object-cover"
             onError={() => setFailedSrc(imageSrc)}
           />
-        ) : isClone ? (
-          <span className="select-none">🐱</span>
         ) : (
           <span className="text-white/80 select-none">{getInitials(name)}</span>
         )}

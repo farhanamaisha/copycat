@@ -5,14 +5,17 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import {
   searchUsers,
   getSuggestedUsers,
   followUser,
   unfollowUser,
   sendConnection,
+  removeConnection,
   type SearchedUser,
 } from "@/services/api/social.api";
+import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
 
 export default function SearchPage() {
   const router = useRouter();
@@ -77,23 +80,41 @@ export default function SearchPage() {
     );
   }
 
-  async function handleFollow(user: SearchedUser) {
+  async function handleFollow(user: SearchedUser, shouldFollow: boolean) {
     try {
-      if (user.isFollowedByMe) {
-        await unfollowUser(user.id);
-        updateUser(user.id, {
-          isFollowedByMe: false,
-          followersCount: user.followersCount - 1,
-        });
-      } else {
-        await followUser(user.id);
-        updateUser(user.id, {
-          isFollowedByMe: true,
-          followersCount: user.followersCount + 1,
-        });
-      }
+      const result = shouldFollow
+        ? await followUser(user.id)
+        : await unfollowUser(user.id);
+      updateUser(user.id, {
+        isFollowedByMe: result.data.following,
+        followersCount: Math.max(
+          0,
+          user.followersCount + (result.data.following ? 1 : -1),
+        ),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Action failed.");
+    }
+  }
+
+  async function handleDisconnect(user: SearchedUser) {
+    const connectionId = user.connectionStatus.connectionId;
+    if (!connectionId) {
+      setError("Could not find the connection to disconnect.");
+      return;
+    }
+
+    try {
+      await removeConnection(connectionId);
+      updateUser(user.id, {
+        connectionStatus: {
+          status: "NONE",
+          connectionId: null,
+          isSender: false,
+        },
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not disconnect.");
     }
   }
 
@@ -209,8 +230,10 @@ export default function SearchPage() {
           <UserCard
             key={user.id}
             user={user}
-            onFollow={() => handleFollow(user)}
+            onFollow={() => handleFollow(user, true)}
+            onUnfollow={() => handleFollow(user, false)}
             onConnect={() => handleConnect(user)}
+            onDisconnect={() => handleDisconnect(user)}
             onProfile={() => router.push(`/profile/${user.username}`)}
           />
         ))}
@@ -224,27 +247,46 @@ export default function SearchPage() {
 function UserCard({
   user,
   onFollow,
+  onUnfollow,
   onConnect,
+  onDisconnect,
   onProfile,
 }: {
   user: SearchedUser;
-  onFollow: () => void;
-  onConnect: () => void;
+  onFollow: () => Promise<void>;
+  onUnfollow: () => Promise<void>;
+  onConnect: () => Promise<void>;
+  onDisconnect: () => Promise<void>;
   onProfile: () => void;
 }) {
   const [followLoading, setFollowLoading] = useState(false);
   const [connectLoading, setConnectLoading] = useState(false);
 
-  async function handleFollow() {
+  async function runFollowAction(action: () => Promise<void>) {
     setFollowLoading(true);
-    await onFollow();
-    setFollowLoading(false);
+    try {
+      await action();
+    } finally {
+      setFollowLoading(false);
+    }
   }
 
   async function handleConnect() {
     setConnectLoading(true);
-    await onConnect();
-    setConnectLoading(false);
+    try {
+      await onConnect();
+    } finally {
+      setConnectLoading(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    setConnectLoading(true);
+    try {
+      await onDisconnect();
+    } finally {
+      setConnectLoading(false);
+    }
   }
 
   const connStatus = user.connectionStatus.status ?? "NONE";
@@ -305,12 +347,18 @@ function UserCard({
           <span>{user.followersCount.toLocaleString()} followers</span>
 
           {user.clone && (
-            <>
+            <span className="flex items-center gap-1.5">
               <span>·</span>
+              <Avatar
+                name={user.clone.name}
+                cloneAvatarConfig={user.clone.avatarConfig}
+                isClone
+                size="xs"
+              />
               <span>
-                🐱 {user.clone.name} Lv.{user.clone.level}
+                {user.clone.name} Lv.{user.clone.level}
               </span>
-            </>
+            </span>
           )}
         </div>
       </div>
@@ -318,52 +366,59 @@ function UserCard({
       {/* Action buttons */}
       <div className="flex items-center gap-2 shrink-0">
         {/* Follow button */}
-        <button
-          onClick={handleFollow}
-          disabled={followLoading}
-          className={cn(
-            "px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all disabled:opacity-50",
-            user.isFollowedByMe
-              ? "border border-white/[0.12] text-white/50 hover:border-red-400/30 hover:text-red-400"
-              : "bg-[#4f9fff]/10 border border-[#4f9fff]/25 text-[#4f9fff] hover:bg-[#4f9fff]/20"
-          )}
-        >
-          {followLoading ? (
-            <span className="w-3 h-3 border-2 border-current/30 border-t-current rounded-full animate-spin inline-block" />
-          ) : user.isFollowedByMe ? (
-            "Following"
-          ) : (
-            "Follow"
-          )}
-        </button>
+        {user.isFollowedByMe ? (
+          <RelationshipActionButton
+            statusLabel={followLoading ? "Updating..." : "Following"}
+            actionLabel="Unfollow"
+            disabled={followLoading}
+            onAction={() => runFollowAction(onUnfollow)}
+            className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-white/50 transition-all hover:border-red-400/30 hover:text-red-400 disabled:opacity-50"
+          />
+        ) : (
+          <button
+            onClick={() => void runFollowAction(onFollow)}
+            disabled={followLoading}
+            className={cn(
+              "rounded-lg border border-[#4f9fff]/25 bg-[#4f9fff]/10 px-3 py-1.5 text-[12px] font-semibold text-[#4f9fff] transition-all hover:bg-[#4f9fff]/20 disabled:opacity-50",
+            )}
+          >
+            {followLoading ? (
+              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current/30 border-t-current" />
+            ) : (
+              "Follow"
+            )}
+          </button>
+        )}
 
         {/* Connect button */}
-        <button
-          onClick={handleConnect}
-          disabled={
-            connectLoading ||
-            connStatus === "ACCEPTED" ||
-            connStatus === "PENDING"
-          }
-          className={cn(
-            "px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all disabled:cursor-not-allowed",
-            connStatus === "ACCEPTED"
-              ? "border border-emerald-400/20 bg-emerald-400/[0.08] text-emerald-400"
-              : connStatus === "PENDING"
-              ? "border border-white/[0.1] text-white/30"
-              : "bg-[#a78bfa]/10 border border-[#a78bfa]/25 text-[#a78bfa] hover:bg-[#a78bfa]/20"
-          )}
-        >
-          {connectLoading ? (
-            <span className="w-3 h-3 border-2 border-current/30 border-t-current rounded-full animate-spin inline-block" />
-          ) : connStatus === "ACCEPTED" ? (
-            "Connected ✓"
-          ) : connStatus === "PENDING" ? (
-            "Pending..."
-          ) : (
-            "Connect"
-          )}
-        </button>
+        {connStatus === "ACCEPTED" ? (
+          <RelationshipActionButton
+            statusLabel={connectLoading ? "Please wait..." : "Connected ✓"}
+            actionLabel="Disconnect"
+            disabled={connectLoading}
+            onAction={() => handleDisconnect()}
+            className="rounded-lg border border-emerald-400/20 bg-emerald-400/[0.08] px-3 py-1.5 text-[12px] font-semibold text-emerald-400 transition-all hover:border-red-400/30 hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50"
+          />
+        ) : (
+          <button
+            onClick={() => void handleConnect()}
+            disabled={connectLoading || connStatus === "PENDING"}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all disabled:cursor-not-allowed",
+              connStatus === "PENDING"
+                ? "border border-white/[0.1] text-white/30"
+                : "border border-[#a78bfa]/25 bg-[#a78bfa]/10 text-[#a78bfa] hover:bg-[#a78bfa]/20",
+            )}
+          >
+            {connectLoading ? (
+              <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current/30 border-t-current" />
+            ) : connStatus === "PENDING" ? (
+              "Pending..."
+            ) : (
+              "Connect"
+            )}
+          </button>
+        )}
       </div>
     </div>
   );

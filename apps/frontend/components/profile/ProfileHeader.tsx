@@ -54,6 +54,7 @@ export function ProfileHeader() {
               name={clone.name}
               size="lg"
               isClone
+              cloneAvatarConfig={clone.avatarConfig}
               isOnline={clone.isOnline}
               className="ring-4 ring-[#080811] mb-1"
             />

@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import {
   submitTraining,
   getTrainingSessions,
@@ -322,9 +323,12 @@ export default function TrainPage() {
               </p>
             </div>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] flex items-center justify-center text-xl shadow-[0_0_20px_rgba(79,159,255,0.25)]">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name ?? "Your Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="lg"
+              />
               <div>
                 <p className="text-[15px] font-bold text-white">{clone?.name ?? "Your Clone"}</p>
                 <p className="text-[11px] text-white/40">

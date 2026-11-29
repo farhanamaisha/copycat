@@ -124,6 +124,7 @@ export function Topbar() {
               <Avatar
                 name={clone?.name ?? "Clone"}
                 isClone
+                cloneAvatarConfig={clone?.avatarConfig}
                 size="xs"
                 isOnline={clone?.isOnline}
                 className="absolute -bottom-1.5 -right-1.5 scale-75 ring-2 ring-[#080811]"

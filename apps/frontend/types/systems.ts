@@ -2,6 +2,8 @@
 
 // ─── Posts ────────────────────────────────────────────────────────────────────
 
+import type { CloneAvatarConfig } from "@/types/clone-avatar";
+
 export type PostType =
   | "text"
   | "image"
@@ -176,6 +178,7 @@ export interface Conversation {
   type: ConversationType;
   name?: string;
   avatarUrl?: string | null;
+  cloneAvatarConfig?: string | CloneAvatarConfig | null;
   participants: ChatParticipant[];
   lastMessage: ChatMessage | null;
   unreadCount: number;

@@ -107,6 +107,7 @@ async findByUsername(username: string) {
           name: user.clone.name,
           level: user.clone.level,
           mood: user.clone.mood,
+          avatarConfig: user.clone.avatarConfig,
         }
       : null,
   };

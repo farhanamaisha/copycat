@@ -35,6 +35,7 @@ interface ConversationItem {
   type: "direct" | "clone";
   name: string;
   avatarUrl: string | null;
+  cloneAvatarConfig?: string | null;
   participantId?: string;
   cloneOwnerId?: string;
   ownerName?: string;
@@ -49,6 +50,7 @@ interface VisibleMessage {
   senderId: string;
   senderName: string;
   senderAvatar: string | null;
+  senderCloneAvatarConfig?: string | null;
   content: string;
   createdAt: string;
   isRead: boolean;
@@ -103,8 +105,8 @@ function mapCloneConversation(
     id: `clone:${conversation.cloneOwnerId}`,
     type: "clone",
     name: conversation.cloneName,
-    avatarUrl:
-      conversation.cloneAvatarUrl ?? conversation.ownerAvatarUrl ?? null,
+    avatarUrl: conversation.cloneAvatarUrl ?? null,
+    cloneAvatarConfig: conversation.cloneAvatarConfig ?? null,
     cloneOwnerId: conversation.cloneOwnerId,
     ownerName: conversation.ownerName,
     isOwnClone: conversation.isOwnClone,
@@ -115,16 +117,20 @@ function mapCloneConversation(
 }
 
 function createOwnCloneConversation(
-  clone: { name: string; avatarUrl?: string | null },
+  clone: {
+    name: string;
+    avatarUrl?: string | null;
+    avatarConfig?: string | null;
+  },
   userId: string,
   userName: string,
-  userAvatar: string | null,
 ): ConversationItem {
   return {
     id: `clone:${userId}`,
     type: "clone",
     name: clone.name,
-    avatarUrl: clone.avatarUrl ?? userAvatar,
+    avatarUrl: clone.avatarUrl ?? null,
+    cloneAvatarConfig: clone.avatarConfig ?? null,
     cloneOwnerId: userId,
     ownerName: userName,
     isOwnClone: true,
@@ -175,7 +181,10 @@ function mapCloneMessages(
         : conversation.name,
       senderAvatar: isMine
         ? currentUser.avatarUrl ?? null
-        : conversation.avatarUrl,
+        : null,
+      senderCloneAvatarConfig: isMine
+        ? null
+        : conversation.cloneAvatarConfig ?? null,
       content: message.text,
       createdAt: message.createdAt,
       isRead: true,
@@ -311,7 +320,6 @@ function MessagesContent() {
           clone,
           user.id,
           user.displayName || user.username,
-          user.avatarUrl ?? null,
         );
         const currentOwnClone = cloneItems.find(
           (item) => item.cloneOwnerId === user.id,
@@ -320,6 +328,7 @@ function MessagesContent() {
           Object.assign(currentOwnClone, {
             name: ownClone.name,
             avatarUrl: ownClone.avatarUrl,
+            cloneAvatarConfig: ownClone.cloneAvatarConfig,
             ownerName: ownClone.ownerName,
             isOwnClone: true,
           });
@@ -344,7 +353,8 @@ function MessagesContent() {
           id: `clone:${owner.id}`,
           type: "clone",
           name: remoteClone.name,
-          avatarUrl: remoteClone.avatarUrl ?? owner.avatarUrl ?? null,
+          avatarUrl: remoteClone.avatarUrl ?? null,
+          cloneAvatarConfig: remoteClone.avatarConfig ?? null,
           cloneOwnerId: owner.id,
           ownerName: owner.displayName || owner.username,
           isOwnClone: owner.id === user.id,
@@ -541,7 +551,6 @@ function MessagesContent() {
             clone,
             user.id,
             user.displayName || user.username,
-            user.avatarUrl ?? null,
           );
           const existingOwn = freshClones.find(
             (item) => item.cloneOwnerId === user.id,
@@ -550,6 +559,7 @@ function MessagesContent() {
             Object.assign(existingOwn, {
               name: ownClone.name,
               avatarUrl: ownClone.avatarUrl,
+              cloneAvatarConfig: ownClone.cloneAvatarConfig,
               ownerName: ownClone.ownerName,
               isOwnClone: true,
             });
@@ -792,6 +802,7 @@ function MessagesContent() {
                 name={conversation.name}
                 size="md"
                 isClone={conversation.type === "clone"}
+                cloneAvatarConfig={conversation.cloneAvatarConfig}
               />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center justify-between gap-2">
@@ -861,6 +872,7 @@ function MessagesContent() {
                 name={active.name}
                 size="sm"
                 isClone={active.type === "clone"}
+                cloneAvatarConfig={active.cloneAvatarConfig}
               />
               <div className="min-w-0">
                 <h2 className="truncate text-[14px] font-semibold text-white">
@@ -929,6 +941,10 @@ function MessagesContent() {
                         name={message.senderName}
                         size="xs"
                         isClone={active.type === "clone"}
+                        cloneAvatarConfig={
+                          message.senderCloneAvatarConfig ??
+                          active.cloneAvatarConfig
+                        }
                       />
                     )}
                     <div

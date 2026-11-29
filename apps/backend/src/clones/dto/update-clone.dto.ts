@@ -21,12 +21,4 @@ export class UpdateCloneDto {
   @IsOptional()
   @IsNumber()
   personalityProgress?: number;
-
-  @IsOptional()
-  @IsString()
-  avatarUrl?: string;
-
-  @IsOptional()
-  @IsString()
-  avatarConfig?: string;
 }

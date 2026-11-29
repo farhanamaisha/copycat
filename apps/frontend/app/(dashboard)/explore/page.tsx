@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Avatar } from "@/components/common/Avatar";
+import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
 import { Badge } from "@/components/common/Badge";
 import { Icons } from "@/components/common/Icons";
 import { cn, formatNumber } from "@/lib/utils";
@@ -126,32 +127,46 @@ export default function ExplorePage() {
     );
   }, [posts, search]);
 
-  async function handleFollow(user: SearchedUser) {
+  async function updateFollowStatus(
+    user: SearchedUser,
+    shouldFollow: boolean,
+  ) {
     if (updatingId) return;
-
-    const currentlyFollowing = following.has(user.id);
 
     setUpdatingId(user.id);
     setError("");
 
     try {
-      if (currentlyFollowing) {
-        await unfollowUser(user.id);
-      } else {
-        await followUser(user.id);
-      }
+      const result = shouldFollow
+        ? await followUser(user.id)
+        : await unfollowUser(user.id);
+      const isFollowing = result.data.following;
 
       setFollowing((previous) => {
         const next = new Set(previous);
 
-        if (currentlyFollowing) {
-          next.delete(user.id);
-        } else {
+        if (isFollowing) {
           next.add(user.id);
+        } else {
+          next.delete(user.id);
         }
 
         return next;
       });
+      setUsers((previous) =>
+        previous.map((item) =>
+          item.id === user.id
+            ? {
+                ...item,
+                isFollowedByMe: isFollowing,
+                followersCount: Math.max(
+                  0,
+                  item.followersCount + (isFollowing ? 1 : -1),
+                ),
+              }
+            : item,
+        ),
+      );
     } catch (err) {
       setError(
         err instanceof Error
@@ -280,22 +295,32 @@ export default function ExplorePage() {
                       </p>
                     </div>
 
-                    <button
-                      onClick={() => void handleFollow(user)}
-                      disabled={updatingId === user.id}
-                      className={cn(
-                        "shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all disabled:opacity-50",
-                        isFollowing
-                          ? "border border-white/[0.12] text-white/50"
-                          : "bg-[#4f9fff]/10 border border-[#4f9fff]/25 text-[#4f9fff] hover:bg-[#4f9fff]/20"
-                      )}
-                    >
-                      {updatingId === user.id
-                        ? "..."
-                        : isFollowing
-                          ? "Following"
-                          : "Follow"}
-                    </button>
+                    {isFollowing ? (
+                      <RelationshipActionButton
+                        statusLabel={
+                          updatingId === user.id ? "..." : "Following"
+                        }
+                        actionLabel="Unfollow"
+                        disabled={updatingId === user.id}
+                        onAction={() =>
+                          updateFollowStatus(user, false)
+                        }
+                        className="shrink-0 rounded-lg border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-white/50 transition-all hover:border-red-400/30 hover:text-red-400 disabled:opacity-50"
+                      />
+                    ) : (
+                      <button
+                        onClick={() =>
+                          void updateFollowStatus(user, true)
+                        }
+                        disabled={updatingId === user.id}
+                        className={cn(
+                          "shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-all disabled:opacity-50",
+                          "border border-[#4f9fff]/25 bg-[#4f9fff]/10 text-[#4f9fff] hover:bg-[#4f9fff]/20",
+                        )}
+                      >
+                        {updatingId === user.id ? "..." : "Follow"}
+                      </button>
+                    )}
                   </div>
                 );
               })}

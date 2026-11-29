@@ -45,6 +45,7 @@ export interface CloneChatConversation {
   cloneOwnerId: string;
   cloneName: string;
   cloneAvatarUrl: string | null;
+  cloneAvatarConfig: string | null;
   ownerUsername: string;
   ownerName: string;
   ownerAvatarUrl: string | null;

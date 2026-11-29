@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { CLONE_MOODS } from "@/constants";
 import { useCloneWidget } from "@/hooks/useDashboard";
 import { Icons } from "@/components/common/Icons";
+import { Avatar } from "@/components/common/Avatar";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface ChatMessageType {
@@ -150,11 +151,12 @@ export function FloatingCloneWidget() {
 
           {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] bg-gradient-to-r from-[#4f9fff]/[0.06] to-[#a78bfa]/[0.04]">
-            <div className="relative">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] flex items-center justify-center text-sm shadow-[0_0_12px_rgba(79,159,255,0.3)]">
-                🐱
-              </div>
-            </div>
+            <Avatar
+              name={clone?.name ?? "Your Clone"}
+              cloneAvatarConfig={clone?.avatarConfig}
+              isClone
+              size="sm"
+            />
 
             <div className="flex-1">
               <p className="text-[13px] font-semibold text-white">
@@ -208,6 +210,8 @@ export function FloatingCloneWidget() {
                     from={msg.from}
                     name={msg.from === "clone" ? clone.name : "You"}
                     message={msg.text}
+                    cloneAvatarConfig={clone.avatarConfig}
+                    userAvatarUrl={user?.avatarUrl}
                   />
                 ))}
 
@@ -216,6 +220,8 @@ export function FloatingCloneWidget() {
                     from="clone"
                     name={clone.name}
                     message="Thinking..."
+                    cloneAvatarConfig={clone.avatarConfig}
+                    userAvatarUrl={user?.avatarUrl}
                   />
                 )}
               </>
@@ -286,9 +292,17 @@ export function FloatingCloneWidget() {
           "border border-white/20"
         )}
       >
-        <span className="text-2xl select-none">
-          {isOpen ? "✕" : "🐱"}
-        </span>
+        {isOpen ? (
+          <span className="text-2xl select-none">✕</span>
+        ) : (
+          <Avatar
+            name={clone?.name ?? "Your Clone"}
+            cloneAvatarConfig={clone?.avatarConfig}
+            isClone
+            size="lg"
+            className="scale-90"
+          />
+        )}
 
         {!isOpen && clone && (
           <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#4f9fff]" />
@@ -306,16 +320,25 @@ function ChatMessage({
   from,
   name,
   message,
+  cloneAvatarConfig,
+  userAvatarUrl,
 }: {
   from: "clone" | "user";
   name: string;
   message: string;
+  cloneAvatarConfig?: string | null;
+  userAvatarUrl?: string | null;
 }) {
   return (
     <div className="flex items-start gap-2">
-      <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-[11px] shrink-0 mt-0.5">
-        🐱
-      </div>
+      <Avatar
+        name={name}
+        src={from === "user" ? userAvatarUrl : undefined}
+        isClone={from === "clone"}
+        cloneAvatarConfig={cloneAvatarConfig}
+        size="xs"
+        className="mt-0.5"
+      />
 
       <div className="flex-1">
         <p className="text-[10px] text-white/30 mb-1">

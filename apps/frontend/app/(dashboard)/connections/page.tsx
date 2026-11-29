@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from "react";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import {
   getConnections,
   getPendingRequests,
@@ -21,6 +22,7 @@ export default function ConnectionsPage() {
   const [received, setReceived] = useState<PendingRequest[]>([]);
   const [sent, setSent] = useState<PendingRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,11 +60,16 @@ export default function ConnectionsPage() {
   }
 
   async function handleRemove(connectionId: string) {
+    if (disconnectingId) return;
+
+    setDisconnectingId(connectionId);
     try {
       await removeConnection(connectionId);
       setConnections((prev) => prev.filter((c) => c.id !== connectionId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove connection.');
+    } finally {
+      setDisconnectingId(null);
     }
   }
 
@@ -158,9 +165,10 @@ export default function ConnectionsPage() {
                   </div>
                   <button
                     onClick={() => handleRemove(conn.id)}
-                    className="opacity-0 group-hover:opacity-100 px-3 py-1.5 rounded-lg border border-red-400/20 text-[12px] text-red-400/60 hover:text-red-400 hover:bg-red-400/[0.08] transition-all"
+                    disabled={disconnectingId === conn.id}
+                    className="rounded-lg border border-red-400/20 px-3 py-1.5 text-[12px] text-red-400/70 transition-all hover:bg-red-400/[0.08] hover:text-red-400 disabled:cursor-not-allowed disabled:opacity-50 md:opacity-0 md:group-hover:opacity-100"
                   >
-                    Remove
+                    {disconnectingId === conn.id ? "Disconnecting..." : "Disconnect"}
                   </button>
                 </div>
               ))}
@@ -185,9 +193,17 @@ export default function ConnectionsPage() {
                     </div>
                     <p className="text-[12px] text-white/40">@{req.user.username}</p>
                     {req.user.clone && (
-                      <p className="text-[11px] text-white/30 mt-0.5">
-                        🐱 {req.user.clone.name} · Lv.{req.user.clone.level}
-                      </p>
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-white/30">
+                        <Avatar
+                          name={req.user.clone.name}
+                          cloneAvatarConfig={req.user.clone.avatarConfig}
+                          isClone
+                          size="xs"
+                        />
+                        <span>
+                          {req.user.clone.name} · Lv.{req.user.clone.level}
+                        </span>
+                      </div>
                     )}
                     <p className="text-[11px] text-white/25 mt-0.5">
                       Sent {formatRelativeTime(req.createdAt)}

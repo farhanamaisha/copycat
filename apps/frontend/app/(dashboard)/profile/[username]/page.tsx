@@ -1,9 +1,12 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getUserByUsername, getCurrentUser } from "@/services/api/user.api";
+import { getUserClowders } from "@/services/api/clowder.api";
+import { getUserPosts, reactToPost, type BackendPost } from "@/services/api/feed.api";
 import {
   followUser,
   unfollowUser,
@@ -13,12 +16,17 @@ import {
   respondToConnection,
   removeConnection,
 } from "@/services/api/social.api";
-import type { User } from "@/types";
+import type { Clone, Clowder, User } from "@/types";
+import type { ReactionType } from "@/types/systems";
 import { cn } from "@/lib/utils";
 import { openConversation } from "@/services/api/message.api";
 import { getCloneByUserId } from "@/services/api/clone.api";
 import { ProfileSocialStats } from "@/components/profile/ProfileSocialStats";
 import { Avatar } from "@/components/common/Avatar";
+import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
+import { PostCard } from "@/components/posts/PostCard";
+
+type ProfileTab = "Posts" | "Clones" | "Clowders";
 
 type ConnectionStatus = {
   status: "NONE" | "PENDING" | "ACCEPTED" | "REJECTED";
@@ -39,6 +47,15 @@ export default function UserProfilePage() {
 
   const [user, setUser] = useState<User | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [activeTab, setActiveTab] = useState<ProfileTab>("Posts");
+  const [tabLoading, setTabLoading] = useState<ProfileTab | null>("Posts");
+  const [tabError, setTabError] = useState<string | null>(null);
+  const [postReactionError, setPostReactionError] = useState<string | null>(
+    null,
+  );
+  const [profilePosts, setProfilePosts] = useState<BackendPost[]>([]);
+  const [profileClone, setProfileClone] = useState<Clone | null>(null);
+  const [profileClowders, setProfileClowders] = useState<Clowder[]>([]);
   const [isFollowing, setIsFollowing] = useState(false);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>(initialConnectionStatus);
@@ -49,16 +66,112 @@ export default function UserProfilePage() {
   const [openingCloneChat, setOpeningCloneChat] = useState(false);
   const [chatActionError, setChatActionError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const activeProfileIdRef = useRef<string | null>(null);
+  const activeTabRef = useRef<ProfileTab>("Posts");
+  const profileLoadIdRef = useRef(0);
+  const loadedTabsRef = useRef(new Set<string>());
+  const inFlightTabsRef = useRef(new Set<string>());
 
   const isOwnProfile = !!currentUser && currentUser.id === user?.id;
 
+  async function loadProfileTab(
+    tab: ProfileTab,
+    targetUser: User,
+    profileLoadId = profileLoadIdRef.current,
+  ) {
+    const key = `${targetUser.id}:${tab}`;
+    const requestKey = `${profileLoadId}:${key}`;
+
+    if (
+      profileLoadId !== profileLoadIdRef.current ||
+      activeProfileIdRef.current !== targetUser.id
+    ) {
+      return;
+    }
+
+    activeTabRef.current = tab;
+    setActiveTab(tab);
+    setTabError(null);
+
+    if (loadedTabsRef.current.has(key)) {
+      setTabLoading(null);
+      return;
+    }
+
+    if (inFlightTabsRef.current.has(requestKey)) {
+      setTabLoading(tab);
+      return;
+    }
+
+    inFlightTabsRef.current.add(requestKey);
+    setTabLoading(tab);
+
+    try {
+      if (tab === "Posts") {
+        const posts = await getUserPosts(targetUser.id);
+        if (profileLoadId !== profileLoadIdRef.current) return;
+        setProfilePosts(posts);
+      } else if (tab === "Clones") {
+        const clone = targetUser.clone
+          ? await getCloneByUserId(targetUser.id)
+          : null;
+        if (profileLoadId !== profileLoadIdRef.current) return;
+        setProfileClone(clone);
+      } else {
+        const clowders = await getUserClowders(targetUser.id);
+        if (profileLoadId !== profileLoadIdRef.current) return;
+        setProfileClowders(clowders);
+      }
+
+      loadedTabsRef.current.add(key);
+    } catch (tabLoadError) {
+      if (
+        profileLoadId === profileLoadIdRef.current &&
+        activeTabRef.current === tab
+      ) {
+        setTabError(
+          tabLoadError instanceof Error
+            ? tabLoadError.message
+            : `Could not load ${tab.toLowerCase()}.`,
+        );
+      }
+    } finally {
+      inFlightTabsRef.current.delete(requestKey);
+      if (
+        profileLoadId === profileLoadIdRef.current &&
+        activeTabRef.current === tab
+      ) {
+        setTabLoading(null);
+      }
+    }
+  }
+
+  function handleTabChange(tab: ProfileTab) {
+    activeTabRef.current = tab;
+    setActiveTab(tab);
+    if (tab === "Posts") setPostReactionError(null);
+    if (user) void loadProfileTab(tab, user);
+  }
+
   useEffect(() => {
     let cancelled = false;
+    const profileLoadId = ++profileLoadIdRef.current;
 
     async function loadUser() {
       try {
         setLoading(true);
         setError(null);
+        setTabError(null);
+        setPostReactionError(null);
+        setActiveTab("Posts");
+        activeTabRef.current = "Posts";
+        activeProfileIdRef.current = null;
+        loadedTabsRef.current.clear();
+        inFlightTabsRef.current.clear();
+        setTabLoading("Posts");
+        setProfilePosts([]);
+        setProfileClone(null);
+        setProfileClowders([]);
         setIsFollowing(false);
         setConnectionStatus(initialConnectionStatus);
         setUser(null);
@@ -70,8 +183,10 @@ export default function UserProfilePage() {
 
         if (cancelled) return;
 
+        activeProfileIdRef.current = profile.id;
         setUser(profile);
         setCurrentUser(me);
+        void loadProfileTab("Posts", profile, profileLoadId);
 
         if (profile.id !== me.id) {
           const [followStatus, connection] = await Promise.all([
@@ -121,17 +236,14 @@ export default function UserProfilePage() {
     setConnectionStatus(connection.data);
   }
 
-  async function handleFollow() {
+  async function handleFollow(shouldFollow: boolean) {
     if (!user || actionLoading || isOwnProfile) return;
 
     try {
       setActionLoading(true);
 
-      if (isFollowing) {
-        await unfollowUser(user.id);
-      } else {
-        await followUser(user.id);
-      }
+      if (shouldFollow) await followUser(user.id);
+      else await unfollowUser(user.id);
 
       await refreshRelationship();
     } catch (err) {
@@ -235,6 +347,63 @@ export default function UserProfilePage() {
     }
   }
 
+  async function handleProfilePostReaction(
+    postId: string,
+    type: ReactionType,
+  ) {
+    try {
+      setPostReactionError(null);
+      const result = await reactToPost(postId, type);
+
+      setProfilePosts((posts) =>
+        posts.map((post) => {
+          if (post.id !== postId) return post;
+
+          const previousType = post.reactions.find(
+            (reaction) => reaction.hasReacted,
+          )?.type;
+          const sameReaction = previousType === type;
+          const reactions = post.reactions
+            .map((reaction) => {
+              const isSelectedType = reaction.type === type;
+              let count = reaction.count;
+
+              if (reaction.type === previousType) count -= 1;
+              if (result.liked && isSelectedType) count += 1;
+
+              return {
+                ...reaction,
+                count,
+                hasReacted: result.liked && isSelectedType,
+              };
+            })
+            .filter((reaction) => reaction.count > 0);
+
+          if (
+            result.liked &&
+            !sameReaction &&
+            !reactions.some((reaction) => reaction.type === type)
+          ) {
+            reactions.push({ type, count: 1, hasReacted: true });
+          }
+
+          return {
+            ...post,
+            reactions,
+            likesCount: result.likesCount,
+            isLiked: result.liked,
+          };
+        }),
+      );
+    } catch (reactionError) {
+      setPostReactionError(
+        reactionError instanceof Error
+          ? reactionError.message
+          : "Could not react to this post.",
+      );
+    }
+  }
+
   if (loading) {
     return (
       <div className="max-w-[760px] mx-auto px-6 py-10 text-center">
@@ -271,16 +440,13 @@ export default function UserProfilePage() {
 
     if (connectionStatus.status === "ACCEPTED") {
       return (
-        <button
-          onClick={() => handleConnectionAction("remove")}
+        <RelationshipActionButton
+          statusLabel={actionLoading ? "Please wait..." : "Connected"}
+          actionLabel="Disconnect"
           disabled={actionLoading}
-          className={cn(
-            buttonClass,
-            "text-[#4f9fff] hover:bg-white/10"
-          )}
-        >
-          {actionLoading ? "Please wait..." : "Connected"}
-        </button>
+          onAction={() => handleConnectionAction("remove")}
+          className={cn(buttonClass, "text-[#4f9fff] hover:bg-white/10")}
+        />
       );
     }
 
@@ -352,30 +518,35 @@ export default function UserProfilePage() {
                 className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
               />
 
-              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] border-4 border-[#080811] flex items-center justify-center text-xl shadow-[0_0_20px_rgba(79,159,255,0.3)] mb-1">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name || "Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="md"
+                className="mb-1 border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
+              />
             </div>
 
             <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
               {!isOwnProfile && (
                 <>
-                  <button
-                    onClick={handleFollow}
-                    disabled={actionLoading}
-                    className={cn(
-                      "px-4 py-2 rounded-[9px] text-[13px] font-semibold transition-all disabled:opacity-50",
-                      isFollowing
-                        ? "border border-white/20 text-white/70 hover:bg-white/10"
-                        : "bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] text-white shadow-[0_0_16px_rgba(79,159,255,0.3)] hover:-translate-y-0.5"
-                    )}
-                  >
-                    {actionLoading
-                      ? "Please wait..."
-                      : isFollowing
-                        ? "Following"
-                        : "Follow"}
-                  </button>
+                  {isFollowing ? (
+                    <RelationshipActionButton
+                      statusLabel={actionLoading ? "Please wait..." : "Following"}
+                      actionLabel="Unfollow"
+                      disabled={actionLoading}
+                      onAction={() => handleFollow(false)}
+                      className="rounded-[9px] border border-white/20 px-4 py-2 text-[13px] font-semibold text-white/70 transition-all hover:border-red-400/30 hover:bg-red-400/[0.05] hover:text-red-400 disabled:opacity-50"
+                    />
+                  ) : (
+                    <button
+                      onClick={() => void handleFollow(true)}
+                      disabled={actionLoading}
+                      className="rounded-[9px] bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_0_16px_rgba(79,159,255,0.3)] transition-all hover:-translate-y-0.5 disabled:opacity-50"
+                    >
+                      {actionLoading ? "Please wait..." : "Follow"}
+                    </button>
+                  )}
 
                   {renderConnectionButtons()}
 
@@ -431,9 +602,12 @@ export default function UserProfilePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-sm">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name || "Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="sm"
+              />
 
               <div>
                 <p className="text-[13px] font-semibold text-white">
@@ -467,12 +641,15 @@ export default function UserProfilePage() {
       </div>
 
       <div className="flex items-center gap-1 bg-white/[0.03] border border-white/[0.07] rounded-xl p-1">
-        {["Posts", "Clones", "Clowders"].map((tab, index) => (
+        {(["Posts", "Clones", "Clowders"] as const).map((tab) => (
           <button
             key={tab}
+            type="button"
+            onClick={() => handleTabChange(tab)}
+            aria-pressed={activeTab === tab}
             className={cn(
               "flex-1 py-1.5 rounded-[8px] text-[13px] font-medium",
-              index === 0
+              activeTab === tab
                 ? "bg-[#4f9fff]/15 text-[#4f9fff]"
                 : "text-white/40 hover:text-white/70"
             )}
@@ -480,6 +657,184 @@ export default function UserProfilePage() {
             {tab}
           </button>
         ))}
+      </div>
+
+      <div className="mt-4 space-y-4">
+        {tabLoading === activeTab && (
+          <p role="status" className="py-8 text-center text-sm text-white/40">
+            Loading {activeTab.toLowerCase()}...
+          </p>
+        )}
+
+        {tabError && (
+          <div className="rounded-xl border border-red-400/20 bg-red-400/[0.04] p-4 text-center">
+            <p role="alert" className="mb-3 text-sm text-red-400">
+              {tabError}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (user) void loadProfileTab(activeTab, user);
+              }}
+              className="rounded-lg border border-white/[0.1] px-3 py-2 text-xs text-white/70 hover:bg-white/[0.05]"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
+        {tabLoading !== activeTab && !tabError && activeTab === "Posts" && (
+          <>
+            {postReactionError && (
+              <p role="alert" className="text-sm text-red-400">
+                {postReactionError}
+              </p>
+            )}
+            {profilePosts.length ? (
+              profilePosts.map((post) => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  onLike={(postId) =>
+                    handleProfilePostReaction(postId, "❤️")
+                  }
+                  onReaction={handleProfilePostReaction}
+                />
+              ))
+            ) : (
+              <p className="rounded-xl border border-white/[0.08] py-10 text-center text-sm text-white/40">
+                No posts yet.
+              </p>
+            )}
+          </>
+        )}
+
+        {tabLoading !== activeTab && !tabError && activeTab === "Clones" && (
+          profileClone ? (
+            <section className="rounded-2xl border border-white/[0.08] bg-white/[0.02] p-5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <Avatar
+                    name={profileClone.name}
+                    cloneAvatarConfig={profileClone.avatarConfig}
+                    isClone
+                    size="lg"
+                  />
+                  <div>
+                    <h3 className="text-[15px] font-bold text-white">
+                      {profileClone.name}
+                    </h3>
+                    <p className="mt-1 text-[12px] text-white/45">
+                      Level {profileClone.level} · {profileClone.mood}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleMeetClone}
+                  disabled={openingCloneChat || openingDirectMessage}
+                  className="rounded-[9px] border border-[#a78bfa]/30 px-4 py-2 text-[12px] font-semibold text-[#c4b5fd] transition-colors hover:bg-[#a78bfa]/10 disabled:opacity-50"
+                >
+                  {openingCloneChat ? "Opening..." : "Meet their Clone"}
+                </button>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div className="rounded-xl bg-white/[0.03] p-3">
+                  <p className="text-[10px] uppercase tracking-wide text-white/35">
+                    Accuracy
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    {profileClone.accuracyPercent}%
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.03] p-3">
+                  <p className="text-[10px] uppercase tracking-wide text-white/35">
+                    Training sessions
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    {profileClone.trainingCount}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-white/[0.03] p-3">
+                  <p className="text-[10px] uppercase tracking-wide text-white/35">
+                    Personality progress
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    {profileClone.personalityProgress}%
+                  </p>
+                </div>
+              </div>
+
+              {profileClone.traits.length > 0 && (
+                <div className="mt-5 space-y-3">
+                  {profileClone.traits.map((trait) => (
+                    <div key={trait.id}>
+                      <div className="mb-1 flex justify-between text-[11px]">
+                        <span className="text-white/60">{trait.name}</span>
+                        <span className="text-white/35">{trait.value}%</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#4f9fff] to-[#a78bfa]"
+                          style={{
+                            width: `${Math.min(100, Math.max(0, trait.value))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          ) : (
+            <p className="rounded-xl border border-white/[0.08] py-10 text-center text-sm text-white/40">
+              This user has not created a Clone yet.
+            </p>
+          )
+        )}
+
+        {tabLoading !== activeTab && !tabError && activeTab === "Clowders" && (
+          profileClowders.length ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {profileClowders.map((clowder) => (
+                <Link
+                  key={clowder.id}
+                  href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+                  className="flex items-start gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 transition-colors hover:border-[#4f9fff]/25 hover:bg-white/[0.04]"
+                >
+                  <Avatar
+                    name={clowder.name}
+                    src={clowder.avatarUrl}
+                    size="md"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13px] font-semibold text-white">
+                        {clowder.name}
+                      </span>
+                      {clowder.isCreator && (
+                        <span className="rounded-full bg-[#fbbf24]/10 px-2 py-0.5 text-[9px] font-semibold text-[#fbbf24]">
+                          CREATOR
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-1 block line-clamp-2 text-[11px] leading-4 text-white/45">
+                      {clowder.description || "A Copy Cat community."}
+                    </span>
+                    <span className="mt-2 block text-[10px] text-white/35">
+                      {clowder.memberCount} members · {clowder.role ?? "Member"}
+                    </span>
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-white/[0.08] py-10 text-center text-sm text-white/40">
+              This user has not joined any Clowders yet.
+            </p>
+          )
+        )}
       </div>
     </div>
   );

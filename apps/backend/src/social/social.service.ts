@@ -60,6 +60,7 @@ export class SocialService {
             name: true,
             level: true,
             mood: true,
+            avatarConfig: true,
           },
         },
         _count: {
@@ -334,6 +335,7 @@ export class SocialService {
             name: true,
             level: true,
             mood: true,
+            avatarConfig: true,
           },
         },
 
@@ -802,6 +804,7 @@ export class SocialService {
                   select: {
                     name: true,
                     level: true,
+                    avatarConfig: true,
                   },
                 },
               },
@@ -829,6 +832,7 @@ export class SocialService {
                   select: {
                     name: true,
                     level: true,
+                    avatarConfig: true,
                   },
                 },
               },

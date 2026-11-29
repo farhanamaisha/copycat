@@ -44,7 +44,12 @@ export interface SearchedUser {
   followersCount: number;
   followingCount: number;
   isFollowedByMe: boolean;
-  clone: { name: string; level: number; mood: string } | null;
+  clone: {
+    name: string;
+    level: number;
+    mood: string;
+    avatarConfig?: string | null;
+  } | null;
   connectionStatus: {
     status: 'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED';
     connectionId: string | null;
@@ -73,7 +78,11 @@ export interface PendingRequest {
     displayName: string | null;
     avatarUrl: string | null;
     isVerified: boolean;
-    clone: { name: string; level: number } | null;
+    clone: {
+      name: string;
+      level: number;
+      avatarConfig?: string | null;
+    } | null;
   };
 }
 

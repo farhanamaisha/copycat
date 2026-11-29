@@ -1,6 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  CLONE_AVATAR_CATALOG,
+  DEFAULT_CLONE_AVATAR,
+  validateCloneAvatarAppearance,
+} from './clone-avatar.catalog';
 
 @Injectable()
 export class ClonesService {
@@ -41,6 +50,56 @@ export class ClonesService {
     return this.formatClone(clone);
   }
 
+  getCloneAvatarCatalog() {
+    return CLONE_AVATAR_CATALOG;
+  }
+
+  async getCloneAvatar(userId: string) {
+    const clone = await this.prisma.clone.findUnique({
+      where: { userId },
+      select: {
+        id: true,
+        name: true,
+        avatarConfig: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!clone) {
+      throw new NotFoundException('Clone not found');
+    }
+
+    return {
+      cloneId: clone.id,
+      name: clone.name,
+      appearance: clone.avatarConfig
+        ? this.parseAvatarConfig(clone.avatarConfig)
+        : DEFAULT_CLONE_AVATAR,
+      updatedAt: clone.updatedAt,
+    };
+  }
+
+  async updateCloneAvatar(userId: string, appearance: unknown) {
+    const normalized = validateCloneAvatarAppearance(appearance);
+    const clone = await this.prisma.clone.update({
+      where: { userId },
+      data: { avatarConfig: JSON.stringify(normalized) },
+      include: { traits: true },
+    });
+
+    return this.formatClone(clone);
+  }
+
+  async resetCloneAvatar(userId: string) {
+    const clone = await this.prisma.clone.update({
+      where: { userId },
+      data: { avatarConfig: null },
+      include: { traits: true },
+    });
+
+    return this.formatClone(clone);
+  }
+
   // ============================================================
   // UPDATE MY CLONE
   // ============================================================
@@ -53,8 +112,6 @@ export class ClonesService {
       accuracyPercent?: number;
       level?: number;
       personalityProgress?: number;
-      avatarUrl?: string;
-      avatarConfig?: string;
     },
   ) {
     const clone = await this.prisma.clone.update({
@@ -80,13 +137,6 @@ export class ClonesService {
           personalityProgress: data.personalityProgress,
         }),
 
-        ...(data.avatarUrl !== undefined && {
-          avatarUrl: data.avatarUrl,
-        }),
-
-        ...(data.avatarConfig !== undefined && {
-          avatarConfig: data.avatarConfig,
-        }),
       },
       include: {
         traits: true,
@@ -102,6 +152,17 @@ export class ClonesService {
     });
 
     return this.formatClone(clone);
+  }
+
+  private parseAvatarConfig(raw: string) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new BadRequestException('Saved Clone appearance is not valid JSON.');
+    }
+
+    return validateCloneAvatarAppearance(parsed);
   }
 
   // ============================================================

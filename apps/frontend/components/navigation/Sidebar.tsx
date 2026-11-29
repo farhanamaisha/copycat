@@ -123,6 +123,7 @@ export function Sidebar() {
                   name={clone.name}
                   size="xs"
                   isClone
+                  cloneAvatarConfig={clone.avatarConfig}
                   isOnline={clone.isOnline}
                   className="absolute -bottom-1 -right-1 ring-2 ring-[#080811]"
                 />

@@ -6,6 +6,7 @@ import type { Notification } from "@/types";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/services/api/client";
+import { CLONE_AVATAR_UPDATED_EVENT } from "@/services/api/clone.api";
 import { getSuggestedUsers } from "@/services/api/social.api";
 import { getSuggestedClowders } from "@/services/api/clowder.api";
 
@@ -26,6 +27,7 @@ interface Clone {
   id: string;
   userId: string;
   name: string;
+  avatarConfig: string | null;
   mood: string;
   level: number;
   accuracyPercent: number;
@@ -43,6 +45,24 @@ export function useCurrentUser() {
 
   useEffect(() => {
     let active = true;
+
+    function handleAvatarUpdate(event: Event) {
+      const detail = (
+        event as CustomEvent<{
+          cloneId: string;
+          avatarConfig: string | null;
+        }>
+      ).detail;
+      if (!detail) return;
+
+      setClone((current) =>
+        current?.id === detail.cloneId
+          ? { ...current, avatarConfig: detail.avatarConfig }
+          : current,
+      );
+    }
+
+    window.addEventListener(CLONE_AVATAR_UPDATED_EVENT, handleAvatarUpdate);
 
     const loadClone = async () => {
       if (!user) {
@@ -76,6 +96,10 @@ export function useCurrentUser() {
 
     return () => {
       active = false;
+      window.removeEventListener(
+        CLONE_AVATAR_UPDATED_EVENT,
+        handleAvatarUpdate,
+      );
     };
   }, [user]);
 

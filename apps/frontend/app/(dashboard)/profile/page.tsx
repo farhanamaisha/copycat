@@ -161,9 +161,13 @@ export default function ProfilePage() {
                 className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
               />
 
-              <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] border-4 border-[#080811] flex items-center justify-center text-xl shadow-[0_0_20px_rgba(79,159,255,0.3)] mb-1">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name || "Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="md"
+                className="mb-1 border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
+              />
             </div>
 
             <Link
@@ -200,9 +204,12 @@ export default function ProfilePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-sm">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name || "Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="sm"
+              />
 
               <div>
                 <p className="text-[13px] font-semibold text-white">
@@ -338,9 +345,12 @@ export default function ProfilePage() {
         <div className="space-y-4">
           <div className="rounded-2xl border border-[#4f9fff]/20 bg-gradient-to-br from-[#4f9fff]/[0.04] to-[#a78bfa]/[0.03] p-5">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] flex items-center justify-center text-xl shadow-[0_0_16px_rgba(79,159,255,0.3)]">
-                🐱
-              </div>
+              <Avatar
+                name={clone?.name || "Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="lg"
+              />
 
               <div>
                 <p className="text-[16px] font-bold text-white">

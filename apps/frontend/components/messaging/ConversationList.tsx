@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import type { Conversation } from "@/types/systems";
 
 interface ConversationListProps {
@@ -115,16 +116,23 @@ function ConversationItem({
     >
       {/* Avatar */}
       <div className="relative shrink-0">
-        <div className={cn(
-          "w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold border",
-          isCloneChannel
-            ? "bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] border-[#4f9fff]/30 text-white"
-            : isGroup
-            ? "bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 border-white/[0.1] text-white/60"
-            : "bg-gradient-to-br from-white/10 to-white/5 border-white/10 text-white/60"
-        )}>
-          {isCloneChannel ? "🐱" : initials}
-        </div>
+        {isCloneChannel ? (
+          <Avatar
+            name={displayName}
+            size="md"
+            isClone
+            cloneAvatarConfig={conv.cloneAvatarConfig}
+          />
+        ) : (
+          <div className={cn(
+            "w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold border",
+            isGroup
+              ? "bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 border-white/[0.1] text-white/60"
+              : "bg-gradient-to-br from-white/10 to-white/5 border-white/10 text-white/60"
+          )}>
+            {initials}
+          </div>
+        )}
         {!isGroup && !isCloneChannel && (
           <span className={cn(
             "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#080811]",

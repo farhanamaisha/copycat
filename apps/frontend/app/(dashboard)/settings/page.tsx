@@ -11,13 +11,21 @@ import {
   updateProfile,
   uploadProfileAvatar,
 } from "@/services/api/user.api";
-import { getMyClone, updateClone } from "@/services/api/clone.api";
+import {
+  getMyClone,
+  resetCloneAvatar,
+  updateClone,
+  updateCloneAvatar,
+} from "@/services/api/clone.api";
 import {
   CloneAvatarBuilder,
+} from "@/components/avatar/CloneAvatarBuilder";
+import {
   CloneAvatarSVG,
   DEFAULT_AVATAR,
-  type CloneAvatarConfig,
-} from "@/components/avatar/CloneAvatarBuilder";
+  normalizeCloneAvatarConfig,
+} from "@/components/avatar/CloneAvatarRenderer";
+import type { CloneAvatarConfig } from "@/types/clone-avatar";
 
 const TABS = ["Profile", "Clone"] as const;
 type Tab = (typeof TABS)[number];
@@ -125,16 +133,7 @@ export default function SettingsPage() {
       if (cloneResult.status === "fulfilled") {
         const clone = cloneResult.value;
         setCloneName(clone.name);
-
-        if (clone.avatarConfig) {
-          try {
-            setAvatarConfig(JSON.parse(clone.avatarConfig) as CloneAvatarConfig);
-          } catch {
-            setCloneError("The saved Clone appearance could not be read.");
-          }
-        } else {
-          setAvatarConfig(DEFAULT_AVATAR);
-        }
+        setAvatarConfig(normalizeCloneAvatarConfig(clone.avatarConfig));
       } else {
         setCloneError(
           cloneResult.reason instanceof Error
@@ -266,10 +265,7 @@ export default function SettingsPage() {
     if (cloneError) throw new Error(cloneError);
 
     try {
-      await updateClone({
-        name: cloneName,
-        avatarConfig: JSON.stringify(config),
-      });
+      await updateCloneAvatar(config);
       setAvatarConfig(config);
       setCloneError(null);
     } catch (saveError) {
@@ -279,6 +275,24 @@ export default function SettingsPage() {
           : "Could not save Clone appearance.";
       setError(message);
       throw saveError;
+    }
+  }
+
+  async function handleResetAvatar() {
+    if (cloneError) throw new Error(cloneError);
+
+    try {
+      await resetCloneAvatar();
+      setAvatarConfig(DEFAULT_AVATAR);
+      setCloneError(null);
+      return DEFAULT_AVATAR;
+    } catch (resetError) {
+      const message =
+        resetError instanceof Error
+          ? resetError.message
+          : "Could not reset Clone appearance.";
+      setError(message);
+      throw resetError;
     }
   }
 
@@ -304,8 +318,8 @@ export default function SettingsPage() {
           </button>
         </div>
       ) : (
-        <div className="flex gap-6">
-          <nav className="w-36 shrink-0 space-y-1">
+        <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
+          <nav className="flex w-full shrink-0 gap-1 overflow-x-auto sm:w-36 sm:flex-col sm:space-y-1">
             {TABS.map((item) => (
               <button
                 key={item}
@@ -470,6 +484,7 @@ export default function SettingsPage() {
                       initialConfig={avatarConfig}
                       cloneName={cloneName}
                       onSave={handleSaveAvatar}
+                      onReset={handleResetAvatar}
                     />
                   </div>
                   <SaveButton busy={saving} onClick={() => void handleSaveClone()}>

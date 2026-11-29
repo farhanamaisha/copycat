@@ -50,6 +50,7 @@ export function CloneStatusCard() {
         <Avatar
           name={clone.name}
           isClone
+          cloneAvatarConfig={clone.avatarConfig}
           size="lg"
           isOnline={clone.isOnline}
         />

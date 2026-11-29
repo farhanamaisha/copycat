@@ -14,6 +14,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ClonesService } from './clones.service';
 import { UpdateCloneDto } from './dto/update-clone.dto';
+import { UpdateCloneAvatarDto } from './dto/update-clone-avatar.dto';
 
 type RequestWithUser = {
   user: {
@@ -33,6 +34,35 @@ export class ClonesController {
   @UseGuards(JwtAuthGuard)
   getMyClone(@Req() req: RequestWithUser) {
     return this.clonesService.getClone(req.user.userId);
+  }
+
+  @Get('avatars')
+  getCloneAvatarCatalog() {
+    return this.clonesService.getCloneAvatarCatalog();
+  }
+
+  @Get('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  getMyCloneAvatar(@Req() req: RequestWithUser) {
+    return this.clonesService.getCloneAvatar(req.user.userId);
+  }
+
+  @Patch('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  updateMyCloneAvatar(
+    @Req() req: RequestWithUser,
+    @Body() body: UpdateCloneAvatarDto,
+  ) {
+    return this.clonesService.updateCloneAvatar(
+      req.user.userId,
+      body.appearance,
+    );
+  }
+
+  @Delete('me/avatar')
+  @UseGuards(JwtAuthGuard)
+  resetMyCloneAvatar(@Req() req: RequestWithUser) {
+    return this.clonesService.resetCloneAvatar(req.user.userId);
   }
 
   @Get('user/:userId')

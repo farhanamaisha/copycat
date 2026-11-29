@@ -563,6 +563,7 @@ relevant memories, and previous examples above.
       cloneOwnerId: conversation.clone.userId,
       cloneName: conversation.clone.name,
       cloneAvatarUrl: conversation.clone.avatarUrl,
+      cloneAvatarConfig: conversation.clone.avatarConfig,
       ownerUsername: conversation.clone.user.username,
       ownerName:
         conversation.clone.user.displayName ||

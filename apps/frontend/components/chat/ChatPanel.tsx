@@ -5,6 +5,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { ChatMessage } from "./ChatMessage";
 import { MessageInput } from "./MessageInput";
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import {
   getMessages,
   sendMessage,
@@ -119,18 +120,18 @@ export function ChatPanel({
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 border-b border-white/[0.06] bg-[#080811]/60 backdrop-blur-xl">
         <div className="relative">
-          <div
-            className={cn(
-              "w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold border",
-              isCloneChannel
-                ? "bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] border-[#4f9fff]/30"
-                : "bg-gradient-to-br from-white/10 to-white/5 border-white/10 text-white/60"
-            )}
-          >
-            {isCloneChannel
-              ? "🐱"
-              : displayName.slice(0, 2).toUpperCase()}
-          </div>
+          {isCloneChannel ? (
+            <Avatar
+              name={displayName}
+              size="sm"
+              isClone
+              cloneAvatarConfig={conversation.cloneAvatarConfig}
+            />
+          ) : (
+            <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-white/10 to-white/5 text-sm font-semibold text-white/60">
+              {displayName.slice(0, 2).toUpperCase()}
+            </div>
+          )}
 
           {!isGroup && !isCloneChannel && (
             <span
