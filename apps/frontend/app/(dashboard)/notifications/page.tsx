@@ -11,6 +11,7 @@ import {
   type Notification,
 } from "@/services/api/notifications.api";
 import PushSubscriptionControl from "@/components/notifications/PushSubscriptionControl";
+import { Avatar } from "@/components/common/Avatar";
 
 const TYPE_CONFIG: Record<
   string,
@@ -272,22 +273,13 @@ export default function NotificationsPage() {
                 >
                   {notif.actor ? (
                     <div className="relative">
-                      <div className="w-7 h-7 rounded-full bg-white/[0.08] flex items-center justify-center text-[11px] font-semibold text-white/60 overflow-hidden">
-                        {notif.actor.avatarUrl ? (
-                          <img
-                            src={notif.actor.avatarUrl}
-                            alt=""
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          notif.actor.displayName
-                            ?.slice(0, 2)
-                            .toUpperCase() ??
-                          notif.actor.username
-                            .slice(0, 2)
-                            .toUpperCase()
-                        )}
-                      </div>
+                      <Avatar
+                        name={
+                          notif.actor.displayName ?? notif.actor.username
+                        }
+                        src={notif.actor.avatarUrl}
+                        size="xs"
+                      />
 
                       <span className="absolute -bottom-1 -right-1 text-[10px]">
                         {cfg.icon}

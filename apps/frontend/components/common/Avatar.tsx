@@ -1,6 +1,7 @@
 // apps/frontend/components/common/Avatar.tsx
 "use client";
 
+import { useState } from "react";
 import { cn, getInitials } from "@/lib/utils";
 
 interface AvatarProps {
@@ -36,6 +37,13 @@ export function Avatar({
   isOnline,
   className,
 }: AvatarProps) {
+  const imageSrc =
+    src?.startsWith("/users/") &&
+    process.env.NEXT_PUBLIC_API_URL
+      ? `${process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "")}${src}`
+      : src;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
   return (
     <div className={cn("relative shrink-0", className)}>
       <div
@@ -47,9 +55,14 @@ export function Avatar({
             : "bg-gradient-to-br from-white/10 to-white/5 border border-white/10"
         )}
       >
-        {src ? (
+        {imageSrc && failedSrc !== imageSrc ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={name} className="w-full h-full object-cover" />
+          <img
+            src={imageSrc}
+            alt={name}
+            className="w-full h-full object-cover"
+            onError={() => setFailedSrc(imageSrc)}
+          />
         ) : isClone ? (
           <span className="select-none">🐱</span>
         ) : (

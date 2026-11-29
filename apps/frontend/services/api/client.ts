@@ -42,12 +42,12 @@ function getToken(): string | null {
 }
 
 function buildHeaders(
-  extra?: Record<string, string>
+  extra?: Record<string, string>,
+  json = true,
 ): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...extra,
-  };
+  const headers: Record<string, string> = json
+    ? { "Content-Type": "application/json", ...extra }
+    : { ...extra };
 
   const token = getToken();
 
@@ -73,6 +73,19 @@ export const apiClient = {
       method: "POST",
       headers: buildHeaders(),
       body: JSON.stringify(body),
+    });
+
+    return parseResponse<T>(response);
+  },
+
+  async postFile<T>(path: string, file: File): Promise<T> {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${BASE_URL}${path}`, {
+      method: "POST",
+      headers: buildHeaders(undefined, false),
+      body: formData,
     });
 
     return parseResponse<T>(response);

@@ -1,5 +1,42 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+
+function getImageMimeType(data: Buffer): string | null {
+  if (
+    data.length >= 3 &&
+    data[0] === 0xff &&
+    data[1] === 0xd8 &&
+    data[2] === 0xff
+  ) {
+    return 'image/jpeg';
+  }
+  if (
+    data.length >= 8 &&
+    data
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+  ) {
+    return 'image/png';
+  }
+  if (
+    data.length >= 12 &&
+    data[0] === 0x52 &&
+    data[1] === 0x49 &&
+    data[2] === 0x46 &&
+    data[3] === 0x46 &&
+    data[8] === 0x57 &&
+    data[9] === 0x45 &&
+    data[10] === 0x42 &&
+    data[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
 
 @Injectable()
 export class UsersService {
@@ -84,18 +121,34 @@ async findByUsername(username: string) {
       avatarUrl?: string;
     },
   ) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: {
-        displayName: data.displayName,
-        bio: data.bio,
-        avatarUrl: data.avatarUrl,
-      },
-      include: {
-        followers: true,
-        following: true,
-        clowderMembers: true,
-      },
+    const current =
+      data.avatarUrl === undefined
+        ? null
+        : await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { avatarUrl: true },
+          });
+    const clearAvatarImage =
+      data.avatarUrl !== undefined && data.avatarUrl !== current?.avatarUrl;
+
+    const user = await this.prisma.$transaction(async (transaction) => {
+      if (clearAvatarImage) {
+        await transaction.userAvatar.deleteMany({ where: { userId } });
+      }
+
+      return transaction.user.update({
+        where: { id: userId },
+        data: {
+          displayName: data.displayName,
+          bio: data.bio,
+          avatarUrl: data.avatarUrl,
+        },
+        include: {
+          followers: true,
+          following: true,
+          clowderMembers: true,
+        },
+      });
     });
 
     return {
@@ -104,6 +157,89 @@ async findByUsername(username: string) {
       displayName: user.displayName || user.username,
       email: user.email,
       avatarUrl: user.avatarUrl || null,
+      bio: user.bio || null,
+      followersCount: user.followers.length,
+      followingCount: user.following.length,
+      clowdersCount: user.clowderMembers.length,
+      createdAt: user.createdAt,
+      isVerified: user.isVerified,
+      isPremium: user.isPremium,
+    };
+  }
+
+  async uploadAvatar(userId: string, data: Buffer, declaredMimeType: string) {
+    const mimeType = getImageMimeType(data);
+    if (!mimeType || mimeType !== declaredMimeType) {
+      throw new BadRequestException('Upload a valid JPEG, PNG, or WebP image.');
+    }
+
+    const avatarUrl = `/users/${encodeURIComponent(userId)}/avatar?v=${Date.now()}`;
+    const imageData = new Uint8Array(data);
+    const user = await this.prisma.$transaction(async (transaction) => {
+      await transaction.userAvatar.upsert({
+        where: { userId },
+        create: { userId, data: imageData, mimeType },
+        update: { data: imageData, mimeType },
+      });
+
+      return transaction.user.update({
+        where: { id: userId },
+        data: { avatarUrl },
+        include: {
+          followers: true,
+          following: true,
+          clowderMembers: true,
+        },
+      });
+    });
+
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl,
+      bio: user.bio || null,
+      followersCount: user.followers.length,
+      followingCount: user.following.length,
+      clowdersCount: user.clowderMembers.length,
+      createdAt: user.createdAt,
+      isVerified: user.isVerified,
+      isPremium: user.isPremium,
+    };
+  }
+
+  async getAvatar(userId: string) {
+    const avatar = await this.prisma.userAvatar.findUnique({
+      where: { userId },
+      select: { data: true, mimeType: true },
+    });
+    if (!avatar) {
+      throw new NotFoundException('Profile picture not found.');
+    }
+    return avatar;
+  }
+
+  async removeAvatar(userId: string) {
+    const user = await this.prisma.$transaction(async (transaction) => {
+      await transaction.userAvatar.deleteMany({ where: { userId } });
+      return transaction.user.update({
+        where: { id: userId },
+        data: { avatarUrl: null },
+        include: {
+          followers: true,
+          following: true,
+          clowderMembers: true,
+        },
+      });
+    });
+
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username,
+      email: user.email,
+      avatarUrl: null,
       bio: user.bio || null,
       followersCount: user.followers.length,
       followingCount: user.following.length,

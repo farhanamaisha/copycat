@@ -14,12 +14,14 @@ import type { User } from "@/types";
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  replaceUser: (user: User) => void;
 }
 
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   loading: true,
+  replaceUser: () => undefined,
 });
 
 
@@ -83,6 +85,7 @@ export function AuthProvider({
       value={{
         user,
         loading,
+        replaceUser: setUser,
       }}
     >
       {children}

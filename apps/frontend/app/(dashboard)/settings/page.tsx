@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { getCurrentUser, updateProfile } from "@/services/api/user.api";
+import { Avatar } from "@/components/common/Avatar";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  getCurrentUser,
+  removeProfileAvatar,
+  updateProfile,
+  uploadProfileAvatar,
+} from "@/services/api/user.api";
 import { getMyClone, updateClone } from "@/services/api/clone.api";
 import {
   CloneAvatarBuilder,
@@ -15,6 +22,50 @@ import {
 const TABS = ["Profile", "Clone"] as const;
 type Tab = (typeof TABS)[number];
 
+async function prepareAvatar(file: File): Promise<File> {
+  const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Choose a JPEG, PNG, or WebP image.");
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("Choose an image smaller than 10 MB.");
+  }
+
+  const image = await createImageBitmap(file);
+  try {
+    let dimension = Math.min(512, Math.max(image.width, image.height));
+    while (dimension >= 128) {
+      const scale = dimension / Math.max(image.width, image.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not process this image.");
+
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      for (const quality of [0.85, 0.7, 0.55, 0.4]) {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", quality),
+        );
+        if (blob && blob.size <= 512 * 1024) {
+          return new File([blob], "profile-picture.jpg", {
+            type: "image/jpeg",
+          });
+        }
+      }
+
+      dimension = Math.floor(dimension * 0.75);
+    }
+  } finally {
+    image.close();
+  }
+
+  throw new Error("This image could not be compressed to the upload limit.");
+}
+
 interface ProfileForm {
   displayName: string;
   username: string;
@@ -24,6 +75,7 @@ interface ProfileForm {
 }
 
 export default function SettingsPage() {
+  const { replaceUser } = useAuth();
   const [tab, setTab] = useState<Tab>("Profile");
   const [profile, setProfile] = useState<ProfileForm | null>(null);
   const [cloneName, setCloneName] = useState("");
@@ -31,10 +83,12 @@ export default function SettingsPage() {
     useState<CloneAvatarConfig>(DEFAULT_AVATAR);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cloneError, setCloneError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -121,6 +175,7 @@ export default function SettingsPage() {
         email: updated.email ?? "",
         avatarUrl: updated.avatarUrl ?? "",
       });
+      replaceUser(updated);
       setSaved(true);
     } catch (saveError) {
       setError(
@@ -130,6 +185,58 @@ export default function SettingsPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAvatarSelection(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file || avatarBusy) return;
+
+    setAvatarBusy(true);
+    setSaved(false);
+    setError(null);
+    try {
+      const updated = await uploadProfileAvatar(await prepareAvatar(file));
+      setProfile((current) =>
+        current ? { ...current, avatarUrl: updated.avatarUrl ?? "" } : current,
+      );
+      replaceUser(updated);
+      setSaved(true);
+    } catch (uploadError) {
+      setError(
+        uploadError instanceof Error
+          ? uploadError.message
+          : "Could not upload your profile picture.",
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (avatarBusy) return;
+
+    setAvatarBusy(true);
+    setSaved(false);
+    setError(null);
+    try {
+      const updated = await removeProfileAvatar();
+      setProfile((current) =>
+        current ? { ...current, avatarUrl: "" } : current,
+      );
+      replaceUser(updated);
+      setSaved(true);
+    } catch (removeError) {
+      setError(
+        removeError instanceof Error
+          ? removeError.message
+          : "Could not remove your profile picture.",
+      );
+    } finally {
+      setAvatarBusy(false);
     }
   }
 
@@ -238,18 +345,45 @@ export default function SettingsPage() {
             {tab === "Profile" && profile && (
               <div className="space-y-5">
                 <h2 className="text-[15px] font-bold text-white">Profile</h2>
-                <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-white/[0.04] text-lg font-semibold text-white/60">
-                    {profile.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" />
-                    ) : (
-                      profile.displayName.slice(0, 1).toUpperCase()
-                    )}
+                <div className="flex flex-wrap items-center gap-4">
+                  <Avatar
+                    name={profile.displayName || profile.username}
+                    src={profile.avatarUrl || undefined}
+                    size="lg"
+                  />
+                  <div>
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(event) => void handleAvatarSelection(event)}
+                      className="sr-only"
+                      aria-label="Choose profile picture"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={avatarBusy}
+                        onClick={() => avatarInputRef.current?.click()}
+                        className="rounded-lg border border-white/[0.1] px-3 py-2 text-[12px] font-medium text-white/75 hover:bg-white/[0.05] disabled:opacity-50"
+                      >
+                        {avatarBusy ? "Saving picture..." : "Choose picture"}
+                      </button>
+                      {profile.avatarUrl && (
+                        <button
+                          type="button"
+                          disabled={avatarBusy}
+                          onClick={() => void handleRemoveAvatar()}
+                          className="rounded-lg border border-white/[0.1] px-3 py-2 text-[12px] text-white/50 hover:bg-white/[0.05] disabled:opacity-50"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-white/40">
+                      JPEG, PNG, or WebP. Images are resized before upload.
+                    </p>
                   </div>
-                  <p className="text-[12px] text-white/40">
-                    Your profile details are saved to your account.
-                  </p>
                 </div>
 
                 <ProfileField
@@ -290,7 +424,10 @@ export default function SettingsPage() {
                   />
                   <p className="mt-1 text-right text-[11px] text-white/25">{profile.bio.length}/160</p>
                 </div>
-                <SaveButton busy={saving} onClick={() => void handleSaveProfile()}>
+                <SaveButton
+                  busy={saving || avatarBusy}
+                  onClick={() => void handleSaveProfile()}
+                >
                   Save profile
                 </SaveButton>
               </div>

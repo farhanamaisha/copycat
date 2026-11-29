@@ -46,6 +46,7 @@ export function ProfileHeader() {
           <div className="flex items-end gap-3">
             <Avatar
               name={user.displayName}
+              src={user.avatarUrl}
               size="xl"
               className="ring-4 ring-[#080811]"
             />

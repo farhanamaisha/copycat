@@ -28,6 +28,7 @@ model User {
   verificationTokens  VerificationToken[]
   passwordResetTokens PasswordResetToken[]
   sessions            Session[]
+  avatarImage         UserAvatar?
 
   // Social relations
   clone           Clone?
@@ -62,6 +63,14 @@ model User {
   challengeHelpfulVotes    ChallengeHelpfulVote[]
   challengeReactions       ChallengeSubmissionReaction[]
   clowderXpTransactions    ClowderXpTransaction[]
+}
+
+model UserAvatar {
+  userId   String   @id
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  data     Bytes
+  mimeType String
+  updatedAt DateTime @updatedAt
 }
 
 model Clone {

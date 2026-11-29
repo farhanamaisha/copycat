@@ -15,6 +15,14 @@ export async function updateProfile(data: {
   return apiClient.patch<User>("/users/me", data);
 }
 
+export async function uploadProfileAvatar(file: File): Promise<User> {
+  return apiClient.postFile<User>("/users/me/avatar", file);
+}
+
+export async function removeProfileAvatar(): Promise<User> {
+  return apiClient.delete<User>("/users/me/avatar");
+}
+
 export async function getUserByUsername(username: string): Promise<User> {
   return apiClient.get<User>(`/users/${username}`);
 }

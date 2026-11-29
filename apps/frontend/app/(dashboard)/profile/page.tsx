@@ -18,6 +18,7 @@ import {
 } from "@/services/api/training.api";
 import { getMyClowders } from "@/services/api/clowder.api";
 import { ProfileSocialStats } from "@/components/profile/ProfileSocialStats";
+import { Avatar } from "@/components/common/Avatar";
 
 const TABS = ["Posts", "Clones", "Clowders", "Bookmarks"] as const;
 type Tab = (typeof TABS)[number];
@@ -153,11 +154,12 @@ export default function ProfilePage() {
         <div className="px-6 pb-5">
           <div className="flex items-end justify-between -mt-10 mb-4">
             <div className="flex items-end gap-3">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-br from-white/10 to-white/5 border-4 border-[#080811] flex items-center justify-center text-2xl font-bold text-white/60 ring-2 ring-white/[0.08]">
-                {(user.displayName || user.username || "U")
-                  .slice(0, 2)
-                  .toUpperCase()}
-              </div>
+              <Avatar
+                name={user.displayName || user.username || "U"}
+                src={user.avatarUrl}
+                size="xl"
+                className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
+              />
 
               <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] border-4 border-[#080811] flex items-center justify-center text-xl shadow-[0_0_20px_rgba(79,159,255,0.3)] mb-1">
                 🐱

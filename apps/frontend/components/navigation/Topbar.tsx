@@ -116,7 +116,11 @@ export function Topbar() {
             className="flex items-center gap-2 pl-1 pr-2.5 h-8 rounded-[9px] hover:bg-white/[0.06] transition-all"
           >
             <div className="relative">
-              <Avatar name={user?.displayName ?? "Me"} size="xs" />
+              <Avatar
+                name={user?.displayName ?? "Me"}
+                src={user?.avatarUrl}
+                size="xs"
+              />
               <Avatar
                 name={clone?.name ?? "Clone"}
                 isClone

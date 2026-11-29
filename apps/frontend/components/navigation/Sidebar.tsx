@@ -114,7 +114,11 @@ export function Sidebar() {
           <>
             <div className="flex items-center gap-3 mb-3">
               <div className="relative">
-                <Avatar name={user?.displayName ?? "User"} size="sm" />
+                <Avatar
+                  name={user?.displayName ?? "User"}
+                  src={user?.avatarUrl}
+                  size="sm"
+                />
                 <Avatar
                   name={clone.name}
                   size="xs"
