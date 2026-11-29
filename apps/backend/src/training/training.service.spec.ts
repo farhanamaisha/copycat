@@ -165,4 +165,38 @@ describe('TrainingService - Training Data Quality Gate', () => {
       ).not.toHaveBeenCalled();
     });
   });
+
+  describe('getMyClone confidence', () => {
+    it('surfaces confidence and readiness based on accepted training quality', async () => {
+      prisma.clone.findUnique.mockResolvedValue({
+        id: 'clone-1',
+        trainingCount: 5,
+        traits: [{ id: 'trait-1', name: 'Empathy', value: 60 }],
+      });
+      prisma.trainingSession.findMany.mockResolvedValue(
+        Array.from({ length: 5 }, () => ({
+          analysis: JSON.stringify({ quality: 'high' }),
+        })),
+      );
+
+      const clone = await service.getMyClone('user-1');
+
+      expect(clone.confidenceScore).toBe(64);
+      expect(clone.isReady).toBe(true);
+      expect(clone.traits[0].confidence).toBe(64);
+    });
+
+    it('keeps new clones in a learning state without training evidence', async () => {
+      prisma.clone.findUnique.mockResolvedValue({
+        id: 'clone-1',
+        trainingCount: 0,
+        traits: [],
+      });
+
+      const clone = await service.getMyClone('user-1');
+
+      expect(clone.confidenceScore).toBe(0);
+      expect(clone.isReady).toBe(false);
+    });
+  });
 });

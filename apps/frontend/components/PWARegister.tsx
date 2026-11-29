@@ -7,7 +7,8 @@ export default function PWARegister() {
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
-        .register("/sw.js")
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((registration) => registration.update())
         .catch((error) => {
           console.error("Service worker registration failed:", error);
         });

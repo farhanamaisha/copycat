@@ -19,7 +19,7 @@ export interface Conversation {
     content: string;
     createdAt: string;
     isRead: boolean;
-  };
+  } | null;
   unreadCount: number;
   updatedAt: string;
 }
@@ -44,11 +44,19 @@ export async function getConversations(): Promise<Conversation[]> {
   return apiClient.get<Conversation[]>("/messages/conversations");
 }
 
+export async function openConversation(
+  recipientId: string,
+): Promise<Conversation> {
+  return apiClient.post<Conversation>("/messages/conversations", {
+    recipientId,
+  });
+}
+
 export async function getMessages(
   conversationId: string,
 ): Promise<DirectMessage[]> {
   return apiClient.get<DirectMessage[]>(
-    `/messages/${conversationId}`,
+    `/messages/${encodeURIComponent(conversationId)}`,
   );
 }
 

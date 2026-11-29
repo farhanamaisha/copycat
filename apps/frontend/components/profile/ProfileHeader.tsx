@@ -1,12 +1,13 @@
 // apps/frontend/components/profile/ProfileHeader.tsx
 "use client";
 
+import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
 import { Badge } from "@/components/common/Badge";
 import { Skeleton } from "@/components/common/Skeleton";
-import { formatNumber } from "@/lib/utils";
-import { CLONE_MOODS } from "@/constants";
+import { CLONE_MOODS, ROUTES } from "@/constants";
 import { useCurrentUser } from "@/hooks/useDashboard";
+import { ProfileSocialStats } from "@/components/profile/ProfileSocialStats";
 
 export function ProfileHeader() {
   const { user, clone, isLoading } = useCurrentUser();
@@ -31,14 +32,6 @@ export function ProfileHeader() {
   }
 
   const moodConfig = CLONE_MOODS[clone.mood];
-
-  const stats = [
-    { label: "Followers", value: formatNumber(user.followersCount) },
-    { label: "Following", value: formatNumber(user.followingCount) },
-    { label: "Clowders", value: user.clowdersCount },
-    { label: "Clone Lv.", value: clone.level },
-    { label: "Accuracy", value: `${clone.accuracyPercent}%` },
-  ];
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.04] to-white/[0.02]">
@@ -65,9 +58,12 @@ export function ProfileHeader() {
             />
           </div>
 
-          <button className="mb-1 px-4 py-2 rounded-[9px] border border-white/[0.12] bg-white/[0.05] text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/[0.08] hover:border-white/[0.18] transition-all">
+          <Link
+            href={ROUTES.SETTINGS}
+            className="mb-1 px-4 py-2 rounded-[9px] border border-white/[0.12] bg-white/[0.05] text-[13px] font-medium text-white/70 hover:text-white hover:bg-white/[0.08] hover:border-white/[0.18] transition-all"
+          >
             Edit Profile
-          </button>
+          </Link>
         </div>
 
         {/* Names */}
@@ -106,19 +102,19 @@ export function ProfileHeader() {
         )}
 
         {/* Stats row */}
-        <div className="flex items-center gap-1 flex-wrap">
-          {stats.map(({ label, value }, i) => (
-            <div key={label} className="flex items-center">
-              <div className="text-center px-3">
-                <p className="text-[15px] font-bold text-white">{value}</p>
-                <p className="text-[11px] text-white/35">{label}</p>
-              </div>
-              {i < stats.length - 1 && (
-                <div className="w-px h-6 bg-white/[0.08]" />
-              )}
-            </div>
-          ))}
-        </div>
+        <ProfileSocialStats
+          userId={user.id}
+          followersCount={user.followersCount}
+          followingCount={user.followingCount}
+          clowdersCount={user.clowdersCount}
+          extraStats={[
+            { label: "Clone Lv.", value: clone.level },
+            {
+              label: "Accuracy",
+              value: `${clone.accuracyPercent}%`,
+            },
+          ]}
+        />
       </div>
     </div>
   );

@@ -35,6 +35,12 @@ export class ClonesController {
     return this.clonesService.getClone(req.user.userId);
   }
 
+  @Get('user/:userId')
+  @UseGuards(JwtAuthGuard)
+  getCloneByUserId(@Param('userId') userId: string) {
+    return this.clonesService.getCloneByUserId(userId);
+  }
+
   // ============================================================
   // UPDATE MY CLONE
   // ============================================================

@@ -16,6 +16,21 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Web Push notifications
+
+Generate a VAPID key pair from `apps/backend` with `npx web-push generate-vapid-keys`. Set the public key as both `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PUBLIC_KEY`, and set the private key as `VAPID_PRIVATE_KEY` in the relevant frontend/backend environments. Then apply the backend migrations with `npm exec --workspace apps/backend -- prisma migrate deploy`. Push permission is requested by the user from the Notifications page; the app continues to use in-app notifications if push is not configured.
+
+## End-to-end evaluation
+
+The backend's Playwright API-flow suite exercises login, clone chat, training, reactions/comments, and direct messages against a running test backend. Set `E2E_API_URL`, `E2E_EMAIL`, and `E2E_PASSWORD`; also set `E2E_RECIPIENT_ID` to include the DM case. The API must have a test database, Gemini access, and a trained clone for that account.
+
+```bash
+npm run test:e2e:flows --workspace apps/backend
+npm run test:e2e:metrics --workspace apps/backend
+```
+
+The second command reports automated pass rate, per-test latency percentiles, and test errors from the Playwright JSON report. These metrics are not a substitute for a human user study.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

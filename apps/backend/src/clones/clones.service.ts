@@ -28,6 +28,19 @@ export class ClonesService {
     return this.formatClone(clone);
   }
 
+  async getCloneByUserId(userId: string) {
+    const clone = await this.prisma.clone.findUnique({
+      where: { userId },
+      include: { traits: true },
+    });
+
+    if (!clone) {
+      throw new NotFoundException('Clone not found');
+    }
+
+    return this.formatClone(clone);
+  }
+
   // ============================================================
   // UPDATE MY CLONE
   // ============================================================
@@ -292,11 +305,13 @@ export class ClonesService {
 
     return conversation.messages.map(
       (msg) => ({
+        id: msg.id,
         from:
           msg.role === 'USER'
             ? 'user'
             : 'clone',
         text: msg.content,
+        createdAt: msg.createdAt.toISOString(),
       }),
     );
   }

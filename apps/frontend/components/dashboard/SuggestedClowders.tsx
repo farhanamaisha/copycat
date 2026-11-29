@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { formatNumber } from "@/lib/utils";
 import { useSuggestions } from "@/hooks/useDashboard";
 import { joinClowder, leaveClowder } from "@/services/api/clowder.api";
@@ -16,9 +17,12 @@ export function SuggestedClowders() {
         <p className="text-[11px] font-semibold tracking-widest uppercase text-white/30">
           Suggested Clowders
         </p>
-        <button className="text-[11px] text-[#4f9fff] hover:text-[#7cb4ff] transition-colors">
+        <Link
+          href="/clowders"
+          className="text-[11px] text-[#4f9fff] hover:text-[#7cb4ff] transition-colors"
+        >
           See all
-        </button>
+        </Link>
       </div>
 
       <div className="space-y-3">
@@ -37,7 +41,7 @@ export function SuggestedClowders() {
 }
 
 function ClowderRow({ clowder }: { clowder: Clowder }) {
-  const [isJoined, setIsJoined] = useState(clowder.isJoined);
+  const [membership, setMembership] = useState(clowder);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -48,12 +52,10 @@ function ClowderRow({ clowder }: { clowder: Clowder }) {
     setError("");
 
     try {
-      if (isJoined) {
-        await leaveClowder(clowder.id);
-        setIsJoined(false);
+      if (membership.isMember) {
+        setMembership(await leaveClowder(clowder.id));
       } else {
-        await joinClowder(clowder.id);
-        setIsJoined(true);
+        setMembership(await joinClowder(clowder.id));
       }
     } catch (err) {
       setError(
@@ -79,16 +81,19 @@ function ClowderRow({ clowder }: { clowder: Clowder }) {
       </div>
 
       <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-medium text-white truncate mb-1">
-          {clowder.name}
-        </p>
+        <Link
+          href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+          className="mb-1 block truncate text-[13px] font-medium text-white transition hover:text-[#c4b5fd]"
+        >
+          {membership.name}
+        </Link>
 
         <span className="text-[11px] text-white/35">
-          {formatNumber(clowder.membersCount)} members
+          {formatNumber(membership.membersCount)} members
         </span>
 
         <p className="text-[11px] text-white/30 mt-1 line-clamp-1">
-          {clowder.description || "No description provided."}
+          {membership.description || "No description provided."}
         </p>
 
         {error && (
@@ -100,12 +105,20 @@ function ClowderRow({ clowder }: { clowder: Clowder }) {
         onClick={handleToggleJoin}
         disabled={loading}
         className={
-          isJoined
+          membership.isMember
             ? "shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium border border-white/[0.1] text-white/40 hover:border-red-400/30 hover:text-red-400 transition-all disabled:opacity-50"
             : "shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[#a78bfa]/10 border border-[#a78bfa]/20 text-[#a78bfa] hover:bg-[#a78bfa]/20 transition-all disabled:opacity-50"
         }
       >
-        {loading ? "..." : isJoined ? "Joined" : "Join"}
+        {loading
+          ? "..."
+          : membership.isMember
+            ? membership.role === "ADMIN"
+              ? "Admin"
+              : membership.role === "MODERATOR"
+                ? "Moderator"
+                : "Joined"
+            : "Join"}
       </button>
     </div>
   );

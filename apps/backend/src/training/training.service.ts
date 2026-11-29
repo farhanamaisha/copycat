@@ -13,6 +13,14 @@ export class TrainingService {
   private readonly MIN_RESPONSE_LENGTH = 20;
   private readonly MAX_RESPONSE_LENGTH = 5000;
   private readonly DUPLICATE_CHECK_LIMIT = 50;
+  private readonly READINESS_MINIMUM_SESSIONS = 5;
+
+  private readonly qualityConfidence: Record<string, number> = {
+    low: 0,
+    medium: 0.75,
+    high: 0.9,
+    excellent: 1,
+  };
 
   constructor(
     private readonly prisma: PrismaService,
@@ -228,6 +236,17 @@ export class TrainingService {
       include: { traits: true },
     });
 
+    if (!updatedClone) {
+      throw new NotFoundException(
+        'Clone was not found after the training session was saved.',
+      );
+    }
+
+    const cloneWithConfidence = await this.addConfidenceScore(
+      updatedClone,
+      userId,
+    );
+
     // Create training completion notification.
     await this.notificationsService.createNotification({
       userId,
@@ -248,7 +267,7 @@ export class TrainingService {
         quality: analysis.quality,
         createdAt: session.createdAt,
       },
-      clone: updatedClone,
+      clone: cloneWithConfidence,
     };
   }
 
@@ -297,6 +316,56 @@ export class TrainingService {
       throw new NotFoundException('Clone not found.');
     }
 
-    return clone;
+    return this.addConfidenceScore(clone, userId);
+  }
+
+  private async addConfidenceScore<
+    T extends {
+      trainingCount: number;
+      traits: Array<{ name: string }>;
+    },
+  >(clone: T, userId: string) {
+    const sessions = await this.prisma.trainingSession.findMany({
+      where: { userId },
+      select: { analysis: true },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+
+    const sessionQuality = sessions.map((session) => {
+      if (!session.analysis) return this.qualityConfidence.medium;
+
+      try {
+        const analysis = JSON.parse(session.analysis) as {
+          quality?: string;
+        };
+        return this.qualityConfidence[analysis.quality ?? 'medium'] ??
+          this.qualityConfidence.medium;
+      } catch {
+        return this.qualityConfidence.medium;
+      }
+    });
+
+    const averageQuality = sessionQuality.length
+      ? sessionQuality.reduce((total, quality) => total + quality, 0) /
+        sessionQuality.length
+      : 0;
+    const confidenceScore = Math.round(
+      (clone.trainingCount / (clone.trainingCount + 2)) *
+        averageQuality *
+        100,
+    );
+
+    return {
+      ...clone,
+      confidenceScore,
+      isReady:
+        clone.trainingCount >= this.READINESS_MINIMUM_SESSIONS &&
+        confidenceScore >= 60,
+      traits: clone.traits.map((trait) => ({
+        ...trait,
+        confidence: confidenceScore,
+      })),
+    };
   }
 }

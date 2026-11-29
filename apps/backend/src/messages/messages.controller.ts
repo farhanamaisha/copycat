@@ -15,25 +15,47 @@ interface MessagePayload {
   content: string;
 }
 
+interface AuthenticatedRequest {
+  user: { userId: string };
+}
+
 @Controller('messages')
 export class MessagesController {
   constructor(private messagesService: MessagesService) {}
 
   @Get('conversations')
   @UseGuards(JwtAuthGuard)
-  getConversations(@Req() req) {
+  getConversations(@Req() req: AuthenticatedRequest) {
     return this.messagesService.getConversations(req.user.userId);
+  }
+
+  @Post('conversations')
+  @UseGuards(JwtAuthGuard)
+  openConversation(
+    @Req() req: AuthenticatedRequest,
+    @Body() payload: { recipientId: string },
+  ) {
+    return this.messagesService.openConversation(
+      req.user.userId,
+      payload.recipientId,
+    );
   }
 
   @Get(':conversationId')
   @UseGuards(JwtAuthGuard)
-  getMessages(@Param('conversationId') conversationId: string, @Req() req) {
+  getMessages(
+    @Param('conversationId') conversationId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
     return this.messagesService.getMessages(conversationId, req.user.userId);
   }
 
   @Post()
   @UseGuards(JwtAuthGuard)
-  sendMessage(@Req() req, @Body() payload: MessagePayload) {
+  sendMessage(
+    @Req() req: AuthenticatedRequest,
+    @Body() payload: MessagePayload,
+  ) {
     return this.messagesService.sendMessage(
       req.user.userId,
       payload.recipientId,

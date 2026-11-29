@@ -107,8 +107,10 @@ export async function chatWithClone(data: {
 
 export async function getChatHistory(): Promise<
   {
+    id: string;
     from: "user" | "clone";
     text: string;
+    createdAt: string;
   }[]
 > {
   return apiClient.get("/clones/chat/history");

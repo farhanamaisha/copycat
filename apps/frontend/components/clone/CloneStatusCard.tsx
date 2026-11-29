@@ -40,7 +40,9 @@ export function CloneStatusCard() {
         <p className="text-[11px] font-semibold tracking-widest uppercase text-white/30">
           Your Clone
         </p>
-        <Badge variant="blue" size="sm">Active</Badge>
+        <Badge variant={clone.isOnline ? "blue" : "ghost"} size="sm">
+          {clone.isOnline ? "Online" : "Offline"}
+        </Badge>
       </div>
 
       {/* Avatar + Identity */}

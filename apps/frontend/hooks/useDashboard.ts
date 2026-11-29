@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import type { Post, FeedFilters, Notification } from "@/types";
+import type { Notification } from "@/types";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/services/api/client";
@@ -83,103 +83,6 @@ export function useCurrentUser() {
     user,
     clone,
     isLoading: loading || cloneLoading,
-  };
-}
-
-export function useFeed() {
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const [filters, setFilters] = useState<FeedFilters>({
-    type: "all",
-    sortBy: "latest",
-  });
-
-  const loadFeed = useCallback(async () => {
-    try {
-      setIsLoading(true);
-
-      const response = await apiClient.get<
-        { success: boolean; data: Post[] } | Post[]
-      >(`/posts/feed?type=${filters.type}&sortBy=${filters.sortBy}`);
-
-      const data = Array.isArray(response)
-        ? response
-        : response.data;
-
-      setPosts(Array.isArray(data) ? data : []);
-    } catch (error) {
-      console.error("Failed to load feed:", error);
-      setPosts([]);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [filters.type, filters.sortBy]);
-
-  useEffect(() => {
-    loadFeed();
-  }, [loadFeed]);
-
-  const toggleLike = useCallback(
-    async (postId: string) => {
-      setPosts((prev) =>
-        prev.map((post) =>
-          post.id === postId
-            ? {
-                ...post,
-                isLiked: !post.isLiked,
-                likesCount: post.isLiked
-                  ? post.likesCount - 1
-                  : post.likesCount + 1,
-              }
-            : post,
-        ),
-      );
-
-      try {
-        await apiClient.post(`/posts/${postId}/like`, {});
-      } catch (error) {
-        console.error("Failed to toggle like:", error);
-        await loadFeed();
-      }
-    },
-    [loadFeed],
-  );
-
-  const toggleBookmark = useCallback((postId: string) => {
-    setPosts((prev) =>
-      prev.map((post) =>
-        post.id === postId
-          ? { ...post, isBookmarked: !post.isBookmarked }
-          : post,
-      ),
-    );
-  }, []);
-
-  const toggleRepost = useCallback((postId: string) => {
-    setPosts((prev) =>
-      prev.map((post) =>
-        post.id === postId
-          ? {
-              ...post,
-              isReposted: !post.isReposted,
-              repostsCount: post.isReposted
-                ? post.repostsCount - 1
-                : post.repostsCount + 1,
-            }
-          : post,
-      ),
-    );
-  }, []);
-
-  return {
-    posts,
-    isLoading,
-    filters,
-    setFilters,
-    toggleLike,
-    toggleBookmark,
-    toggleRepost,
   };
 }
 

@@ -2,20 +2,26 @@
 "use client";
 
 import { useState } from "react";
-import { cn, formatRelativeTime } from "@/lib/utils";
+import { formatRelativeTime } from "@/lib/utils";
+import { ReactionPicker } from "@/components/reactions/ReactionPicker";
 import type { ApiComment } from "@/services/api/comments.api";
+import type { ReactionType } from "@/types/systems";
 
 interface CommentSectionProps {
   postId: string;
   comments: ApiComment[];
+  currentUserId: string | null;
   onAddComment: (content: string) => Promise<void>;
-  onLikeComment: (commentId: string) => Promise<void>;
+  onDeleteComment: (commentId: string) => Promise<void>;
+  onReactComment: (commentId: string, type: ReactionType) => Promise<void>;
 }
 
 export function CommentSection({
   comments,
+  currentUserId,
   onAddComment,
-  onLikeComment,
+  onDeleteComment,
+  onReactComment,
 }: CommentSectionProps) {
   const [input, setInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -85,7 +91,9 @@ export function CommentSection({
           <CommentItem
             key={comment.id}
             comment={comment}
-            onLike={onLikeComment}
+            canDelete={comment.authorId === currentUserId}
+            onDelete={onDeleteComment}
+            onReact={onReactComment}
           />
         ))}
 
@@ -101,22 +109,29 @@ export function CommentSection({
 
 function CommentItem({
   comment,
-  onLike,
+  canDelete,
+  onDelete,
+  onReact,
 }: {
   comment: ApiComment;
-  onLike: (commentId: string) => Promise<void>;
+  canDelete: boolean;
+  onDelete: (commentId: string) => Promise<void>;
+  onReact: (commentId: string, type: ReactionType) => Promise<void>;
 }) {
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const authorName =
+    comment.author.displayName?.trim() || comment.author.username || "User";
 
-  async function handleLike() {
+  async function handleReact(type: ReactionType) {
     if (loading) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      await onLike(comment.id);
+      await onReact(comment.id, type);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not react to comment."
@@ -126,22 +141,50 @@ function CommentItem({
     }
   }
 
+  async function handleDelete() {
+    if (deleting) return;
+
+    setDeleting(true);
+    setError(null);
+
+    try {
+      await onDelete(comment.id);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not delete comment."
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="flex gap-3">
       <div className="w-8 h-8 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[10px] font-semibold text-white/60 shrink-0 mt-0.5">
-        {comment.author.displayName.slice(0, 2).toUpperCase()}
+        {authorName.slice(0, 2).toUpperCase()}
       </div>
 
       <div className="flex-1 min-w-0">
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[13px] font-semibold text-white">
-              {comment.author.displayName}
+              {authorName}
             </span>
 
             <span className="text-[11px] text-white/30">
               {formatRelativeTime(comment.createdAt)}
             </span>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                disabled={deleting}
+                aria-label="Delete comment"
+                className="ml-auto text-[11px] text-white/35 hover:text-red-400 disabled:opacity-50 transition-colors"
+              >
+                {deleting ? "Deleting…" : "Delete"}
+              </button>
+            )}
           </div>
 
           <p className="text-[13px] text-white/75 leading-relaxed">
@@ -149,20 +192,12 @@ function CommentItem({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 mt-1.5 px-1">
-          <button
-            onClick={handleLike}
-            disabled={loading}
-            className={cn(
-              "text-[11px] font-medium transition-colors disabled:opacity-50",
-              comment.isReacted
-                ? "text-red-400"
-                : "text-white/35 hover:text-white/60"
-            )}
-          >
-            {comment.isReacted ? "❤️" : "♡"}{" "}
-            {comment.reactionsCount > 0 && comment.reactionsCount}
-          </button>
+        <div className="mt-1.5 px-1">
+          <ReactionPicker
+            reactions={comment.reactions}
+            onReact={(type) => void handleReact(type)}
+            size="sm"
+          />
         </div>
 
         {error && (

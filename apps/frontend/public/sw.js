@@ -1,11 +1,16 @@
 
-const CACHE_NAME = "copycat-static-v1";
+const CACHE_NAME = "copycat-static-v2";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll([OFFLINE_URL, "/copycat-icon.svg"])
+      cache.addAll([
+        OFFLINE_URL,
+        "/copycat-icon.svg",
+        "/copycat-icon-192.png",
+        "/copycat-icon-512.png",
+      ])
     )
   );
 
@@ -31,6 +36,11 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
 
   if (request.method !== "GET" || url.origin !== self.location.origin) {
+    return;
+  }
+
+  // Next.js serves versioned assets and development HMR chunks under this path.
+  if (url.pathname.startsWith("/_next/")) {
     return;
   }
 
@@ -76,4 +86,39 @@ self.addEventListener("fetch", (event) => {
       })
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { title: "Copy Cat", body: event.data.text() };
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title || "Copy Cat", {
+      body: payload.body || "You have a new notification.",
+      icon: "/copycat-icon.svg",
+      data: { url: payload.url || "/notifications" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+
+  const path = event.notification.data?.url || "/notifications";
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => {
+        const client = clients.find((candidate) =>
+          new URL(candidate.url).pathname.startsWith(path),
+        );
+
+        return client ? client.focus() : self.clients.openWindow(path);
+      }),
+  );
 });

@@ -211,30 +211,4 @@ async findByUsername(username: string) {
       };
     });
   }
-
-  async toggleFollow(followerId: string, followingId: string) {
-    const existingFollow = await this.prisma.follow.findUnique({
-      where: {
-        followerId_followingId: {
-          followerId,
-          followingId,
-        },
-      },
-    });
-
-    if (existingFollow) {
-      await this.prisma.follow.delete({
-        where: { id: existingFollow.id },
-      });
-      return { following: false };
-    } else {
-      await this.prisma.follow.create({
-        data: {
-          followerId,
-          followingId,
-        },
-      });
-      return { following: true };
-    }
-  }
 }

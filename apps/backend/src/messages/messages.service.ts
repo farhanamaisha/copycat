@@ -1,192 +1,324 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
+const userSelect = {
+  id: true,
+  username: true,
+  displayName: true,
+  email: true,
+  avatarUrl: true,
+  bio: true,
+  createdAt: true,
+} as const;
+
 @Injectable()
 export class MessagesService {
+  private readonly logger = new Logger(MessagesService.name);
+
   constructor(
     private prisma: PrismaService,
     private notificationsService: NotificationsService,
   ) {}
 
-  async getConversations(userId: string) {
-    const messages = await this.prisma.message.findMany({
-      where: {
-        OR: [{ senderId: userId }, { receiverId: userId }],
-      },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            email: true,
-            avatarUrl: true,
-            bio: true,
-          },
-        },
-        receiver: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            email: true,
-            avatarUrl: true,
-            bio: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    const conversationMap = new Map<string, any>();
-
-    for (const message of messages) {
-      const otherUserId =
-        message.senderId === userId ? message.receiverId : message.senderId;
-
-      const otherUser =
-        message.senderId === userId ? message.receiver : message.sender;
-
-      if (!conversationMap.has(otherUserId)) {
-        conversationMap.set(otherUserId, {
-          id: otherUserId,
-          type: 'direct',
-          participant: {
-            id: otherUser.id,
-            username: otherUser.username,
-            displayName: otherUser.displayName || otherUser.username,
-            email: otherUser.email,
-            avatarUrl: otherUser.avatarUrl || null,
-            bio: otherUser.bio || null,
-            followersCount: 0,
-            followingCount: 0,
-            clowdersCount: 0,
-            createdAt: new Date().toISOString(),
-            isVerified: false,
-            isPremium: false,
-          },
-          lastMessage: {
-            id: message.id,
-            senderId: message.senderId,
-            content: message.content,
-            createdAt: message.createdAt.toISOString(),
-            isRead: message.isRead,
-          },
-          unreadCount: 0,
-          updatedAt: message.updatedAt.toISOString(),
-        });
-      }
-
-      const convData = conversationMap.get(otherUserId);
-
-      if (message.receiverId === userId && !message.isRead) {
-        convData.unreadCount++;
-      }
+  async openConversation(userId: string, recipientId: unknown) {
+    if (
+      typeof recipientId !== 'string' ||
+      !recipientId.trim() ||
+      recipientId === userId
+    ) {
+      throw new BadRequestException(
+        'Choose another user to start a conversation.',
+      );
     }
 
-    return Array.from(conversationMap.values());
+    const recipient = await this.prisma.user.findUnique({
+      where: { id: recipientId },
+      select: { id: true },
+    });
+
+    if (!recipient) {
+      throw new NotFoundException('Conversation recipient not found.');
+    }
+
+    const conversation = await this.findOrCreateConversation(
+      userId,
+      recipientId,
+    );
+    return this.getConversation(userId, conversation.id);
+  }
+
+  async getConversations(userId: string) {
+    const conversations = await this.prisma.directConversation.findMany({
+      where: {
+        OR: [{ userAId: userId }, { userBId: userId }],
+      },
+      include: {
+        userA: { select: userSelect },
+        userB: { select: userSelect },
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: { sender: { select: userSelect } },
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return Promise.all(
+      conversations.map(async (conversation) => {
+        const unreadCount = await this.prisma.message.count({
+          where: {
+            conversationId: conversation.id,
+            receiverId: userId,
+            isRead: false,
+          },
+        });
+
+        return this.formatConversation(conversation, userId, unreadCount);
+      }),
+    );
   }
 
   async getMessages(conversationId: string, userId: string) {
-    const messages = await this.prisma.message.findMany({
+    const conversation = await this.prisma.directConversation.findFirst({
       where: {
-        OR: [
-          {
-            senderId: userId,
-            receiverId: conversationId,
-          },
-          {
-            senderId: conversationId,
-            receiverId: userId,
-          },
-        ],
+        id: conversationId,
+        OR: [{ userAId: userId }, { userBId: userId }],
       },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            avatarUrl: true,
-          },
-        },
-      },
-      orderBy: { createdAt: 'asc' },
     });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
 
     await this.prisma.message.updateMany({
       where: {
+        conversationId,
         receiverId: userId,
-        senderId: conversationId,
         isRead: false,
       },
       data: { isRead: true },
     });
 
-    return messages.map((msg) => ({
-      id: msg.id,
-      conversationId: conversationId,
-      senderId: msg.senderId,
-      senderName: msg.sender.displayName || msg.sender.username,
-      senderAvatar: msg.sender.avatarUrl || null,
-      content: msg.content,
+    const messages = await this.prisma.message.findMany({
+      where: { conversationId },
+      include: { sender: { select: userSelect } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+
+    return messages.map((message) => ({
+      id: message.id,
+      conversationId,
+      senderId: message.senderId,
+      senderName: message.sender.displayName || message.sender.username,
+      senderAvatar: message.sender.avatarUrl,
+      content: message.content,
       type: 'text',
       attachments: [],
       reactions: [],
-      isRead: msg.isRead,
+      isRead: message.isRead,
       isEdited: false,
-      createdAt: msg.createdAt.toISOString(),
-      updatedAt: msg.updatedAt.toISOString(),
+      createdAt: message.createdAt.toISOString(),
+      updatedAt: message.updatedAt.toISOString(),
     }));
   }
 
   async sendMessage(
     senderId: string,
-    recipientId: string,
-    content: string,
+    recipientId: unknown,
+    rawContent: unknown,
   ) {
-    const message = await this.prisma.message.create({
-      data: {
-        senderId,
-        receiverId: recipientId,
-        content,
-      },
-      include: {
-        sender: {
-          select: {
-            id: true,
-            username: true,
-            displayName: true,
-            avatarUrl: true,
-          },
+    if (
+      typeof recipientId !== 'string' ||
+      !recipientId.trim() ||
+      recipientId === senderId
+    ) {
+      throw new BadRequestException('Choose another user to message.');
+    }
+    if (typeof rawContent !== 'string' || !rawContent.trim()) {
+      throw new BadRequestException('Message content cannot be empty.');
+    }
+    const content = rawContent.trim();
+    if (content.length > 5000) {
+      throw new BadRequestException('Messages cannot exceed 5000 characters.');
+    }
+
+    const recipient = await this.prisma.user.findUnique({
+      where: { id: recipientId },
+      select: { id: true },
+    });
+    if (!recipient) {
+      throw new NotFoundException('Message recipient not found.');
+    }
+
+    const conversation = await this.findOrCreateConversation(
+      senderId,
+      recipientId,
+    );
+
+    const message = await this.prisma.$transaction(async (transaction) => {
+      const savedMessage = await transaction.message.create({
+        data: {
+          conversationId: conversation.id,
+          senderId,
+          receiverId: recipientId,
+          content,
         },
-      },
+        include: { sender: { select: userSelect } },
+      });
+
+      await transaction.directConversation.update({
+        where: { id: conversation.id },
+        data: { updatedAt: new Date() },
+      });
+
+      return savedMessage;
     });
 
-    await this.notificationsService.createNotification({
-      userId: recipientId,
-      actorId: senderId,
-      type: 'MESSAGE',
-      title: 'New message',
-      message: 'You received a new message.',
-      referenceId: message.id,
-    });
+    try {
+      await this.notificationsService.createNotification({
+        userId: recipientId,
+        actorId: senderId,
+        type: 'MESSAGE',
+        title: 'New message',
+        message: 'You received a new message.',
+        referenceId: message.id,
+      });
+    } catch (error) {
+      this.logger.error(
+        'Message was saved, but its notification could not be created.',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
 
     return {
       id: message.id,
-      conversationId: recipientId,
+      conversationId: conversation.id,
       senderId: message.senderId,
       senderName: message.sender.displayName || message.sender.username,
-      senderAvatar: message.sender.avatarUrl || null,
+      senderAvatar: message.sender.avatarUrl,
       content: message.content,
       type: 'text',
       attachments: [],
       reactions: [],
-      isRead: false,
+      isRead: message.isRead,
       isEdited: false,
       createdAt: message.createdAt.toISOString(),
       updatedAt: message.updatedAt.toISOString(),
+    };
+  }
+
+  private async findOrCreateConversation(userId: string, otherUserId: string) {
+    const [userAId, userBId] = [userId, otherUserId].sort();
+    const pairKey = `${userAId}:${userBId}`;
+
+    return this.prisma.directConversation.upsert({
+      where: { pairKey },
+      update: {},
+      create: { pairKey, userAId, userBId },
+    });
+  }
+
+  private async getConversation(userId: string, conversationId: string) {
+    const conversation = await this.prisma.directConversation.findFirst({
+      where: {
+        id: conversationId,
+        OR: [{ userAId: userId }, { userBId: userId }],
+      },
+      include: {
+        userA: { select: userSelect },
+        userB: { select: userSelect },
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          include: { sender: { select: userSelect } },
+        },
+      },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    const unreadCount = await this.prisma.message.count({
+      where: {
+        conversationId,
+        receiverId: userId,
+        isRead: false,
+      },
+    });
+
+    return this.formatConversation(conversation, userId, unreadCount);
+  }
+
+  private formatConversation(
+    conversation: {
+      id: string;
+      userAId: string;
+      userBId: string;
+      userA: {
+        id: string;
+        username: string;
+        displayName: string | null;
+        email: string;
+        avatarUrl: string | null;
+        bio: string | null;
+        createdAt: Date;
+      };
+      userB: {
+        id: string;
+        username: string;
+        displayName: string | null;
+        email: string;
+        avatarUrl: string | null;
+        bio: string | null;
+        createdAt: Date;
+      };
+      messages: Array<{
+        id: string;
+        senderId: string;
+        content: string;
+        createdAt: Date;
+        isRead: boolean;
+      }>;
+      updatedAt: Date;
+    },
+    userId: string,
+    unreadCount: number,
+  ) {
+    const participant =
+      conversation.userAId === userId ? conversation.userB : conversation.userA;
+    const lastMessage = conversation.messages[0];
+
+    return {
+      id: conversation.id,
+      type: 'direct' as const,
+      participant: {
+        id: participant.id,
+        username: participant.username,
+        displayName: participant.displayName || participant.username,
+        email: participant.email,
+        avatarUrl: participant.avatarUrl,
+        bio: participant.bio,
+        createdAt: participant.createdAt.toISOString(),
+      },
+      lastMessage: lastMessage
+        ? {
+            id: lastMessage.id,
+            senderId: lastMessage.senderId,
+            content: lastMessage.content,
+            createdAt: lastMessage.createdAt.toISOString(),
+            isRead: lastMessage.isRead,
+          }
+        : null,
+      unreadCount,
+      updatedAt: conversation.updatedAt.toISOString(),
     };
   }
 }

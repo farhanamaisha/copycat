@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Icons } from "@/components/common/Icons";
 import { cn, formatNumber } from "@/lib/utils";
 import {
@@ -70,9 +71,9 @@ export default function ClowdersPage() {
         const results = result.data ?? [];
 
         if (tab === "joined") {
-          setJoined(results.filter((clowder) => clowder.isJoined));
+          setJoined(results.filter((clowder) => clowder.isMember));
         } else {
-          setDiscover(results.filter((clowder) => !clowder.isJoined));
+          setDiscover(results.filter((clowder) => !clowder.isMember));
         }
       } catch (err) {
         if (active) {
@@ -96,7 +97,14 @@ export default function ClowdersPage() {
     setError("");
 
     try {
-      await joinClowder(clowder.id);
+      const updatedClowder = await joinClowder(clowder.id);
+      setJoined((current) => [
+        updatedClowder,
+        ...current.filter((item) => item.id !== updatedClowder.id),
+      ]);
+      setDiscover((current) =>
+        current.filter((item) => item.id !== updatedClowder.id),
+      );
       await loadClowders();
     } catch (err) {
       setError(
@@ -114,7 +122,14 @@ export default function ClowdersPage() {
     setError("");
 
     try {
-      await leaveClowder(clowder.id);
+      const updatedClowder = await leaveClowder(clowder.id);
+      setJoined((current) =>
+        current.filter((item) => item.id !== updatedClowder.id),
+      );
+      setDiscover((current) => [
+        updatedClowder,
+        ...current.filter((item) => item.id !== updatedClowder.id),
+      ]);
       await loadClowders();
     } catch (err) {
       setError(
@@ -134,11 +149,18 @@ export default function ClowdersPage() {
     setError("");
 
     try {
-      await createClowder({
+      const createdClowder = await createClowder({
         name: newName.trim(),
         description: newDescription.trim() || undefined,
       });
 
+      setJoined((current) => [
+        createdClowder,
+        ...current.filter((item) => item.id !== createdClowder.id),
+      ]);
+      setDiscover((current) =>
+        current.filter((item) => item.id !== createdClowder.id),
+      );
       setNewName("");
       setNewDescription("");
       setShowCreate(false);
@@ -302,11 +324,15 @@ function ClowderCard({
   onLeave: () => void;
 }) {
   return (
-    <div className="group rounded-2xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] hover:border-white/[0.14] transition-all overflow-hidden">
-      <div className="h-16 bg-gradient-to-r from-[#4f9fff]/15 via-[#a78bfa]/15 to-[#22d3ee]/15" />
+    <article className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-white/[0.03] transition-all hover:border-white/[0.14] hover:bg-white/[0.05]">
+      <Link
+        href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+        aria-label={`Open ${clowder.name}`}
+        className="block"
+      >
+        <div className="h-16 bg-gradient-to-r from-[#4f9fff]/15 via-[#a78bfa]/15 to-[#22d3ee]/15" />
 
-      <div className="p-4 -mt-6 relative">
-        <div className="flex items-start justify-between mb-3">
+        <div className="relative -mt-6 p-4 pb-2">
           <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 border-2 border-[#080811] flex items-center justify-center overflow-hidden">
             {clowder.avatarUrl ? (
               <img
@@ -319,38 +345,63 @@ function ClowderCard({
             )}
           </div>
 
-          <button
-            onClick={clowder.isJoined ? onLeave : onJoin}
-            disabled={updating}
-            className={cn(
-              "mt-6 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all disabled:opacity-50",
-              clowder.isJoined
-                ? "border border-white/[0.12] text-white/50 hover:border-red-400/30 hover:text-red-400"
-                : "bg-[#a78bfa]/10 border border-[#a78bfa]/25 text-[#a78bfa] hover:bg-[#a78bfa]/20"
-            )}
-          >
-            {updating
-              ? "Please wait..."
-              : clowder.isJoined
-                ? "Leave"
-                : "Join"}
-          </button>
-        </div>
+          <h3 className="mt-3 text-[14px] font-bold text-white transition group-hover:text-[#c4b5fd]">
+            {clowder.name}
+          </h3>
 
-        <h3 className="text-[14px] font-bold text-white mb-1">
-          {clowder.name}
-        </h3>
+          <p className="mt-1 mb-3 line-clamp-2 text-[12px] leading-relaxed text-white/50">
+            {clowder.description || "No description provided."}
+          </p>
 
-        <p className="text-[12px] text-white/50 leading-relaxed mb-3 line-clamp-2">
-          {clowder.description || "No description provided."}
-        </p>
-
-        <div className="flex items-center">
           <span className="text-[11px] text-white/30">
             {formatNumber(clowder.membersCount)} members
           </span>
         </div>
+      </Link>
+
+      <div className="flex justify-end px-4 pb-4">
+        <div className="flex items-center gap-2">
+          {clowder.isMember && (
+            <span
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[10px] font-bold",
+                clowder.role === "ADMIN"
+                  ? "border-[#fbbf24]/25 bg-[#fbbf24]/10 text-[#fbbf24]"
+                  : clowder.role === "MODERATOR"
+                    ? "border-[#4f9fff]/25 bg-[#4f9fff]/10 text-[#83bdff]"
+                    : "border-white/[0.12] bg-white/[0.04] text-white/60",
+              )}
+            >
+              {clowder.role === "ADMIN"
+                ? clowder.isCreator
+                  ? "Admin · Creator"
+                  : "Admin"
+                : clowder.role === "MODERATOR"
+                  ? "Moderator"
+                  : "Joined"}
+            </span>
+          )}
+          {clowder.isMember ? (
+            !clowder.isCreator && (
+              <button
+                onClick={onLeave}
+                disabled={updating}
+                className="rounded-lg border border-white/[0.12] px-3 py-1.5 text-[12px] font-semibold text-white/50 transition-all hover:border-red-400/30 hover:text-red-400 disabled:cursor-wait disabled:opacity-50"
+              >
+                {updating ? "Please wait..." : "Leave"}
+              </button>
+            )
+          ) : (
+            <button
+              onClick={onJoin}
+              disabled={updating}
+              className="rounded-lg border border-[#a78bfa]/25 bg-[#a78bfa]/10 px-3 py-1.5 text-[12px] font-semibold text-[#a78bfa] transition-all hover:bg-[#a78bfa]/20 disabled:cursor-wait disabled:opacity-50"
+            >
+              {updating ? "Please wait..." : "Join"}
+            </button>
+          )}
+        </div>
       </div>
-    </div>
+    </article>
   );
 }

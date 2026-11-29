@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { getCurrentUser } from "@/services/api/user.api";
 import type { User, Clone, Clowder } from "@/types";
 import { cn, formatNumber, formatRelativeTime } from "@/lib/utils";
@@ -16,6 +17,7 @@ import {
   type TrainingSession,
 } from "@/services/api/training.api";
 import { getMyClowders } from "@/services/api/clowder.api";
+import { ProfileSocialStats } from "@/components/profile/ProfileSocialStats";
 
 const TABS = ["Posts", "Clones", "Clowders", "Bookmarks"] as const;
 type Tab = (typeof TABS)[number];
@@ -162,11 +164,12 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 mb-1">
-              <span className="px-4 py-2 rounded-[9px] border border-white/[0.12] text-[13px] text-white/50">
-                Your Profile
-              </span>
-            </div>
+            <Link
+              href="/settings"
+              className="mb-1 rounded-[9px] border border-white/[0.12] px-4 py-2 text-[13px] text-white/70 transition-colors hover:bg-white/[0.05] hover:text-white"
+            >
+              Edit Profile
+            </Link>
           </div>
 
           <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
@@ -216,26 +219,15 @@ export default function ProfilePage() {
             {user.bio || "No bio added yet"}
           </p>
 
-          <div className="flex items-center gap-0 flex-wrap">
-            {[
-              {
-                label: "Followers",
-                value: formatNumber(user.followersCount || 0),
-                color: "text-[#4f9fff]",
-              },
-              {
-                label: "Following",
-                value: formatNumber(user.followingCount || 0),
-                color: "text-white",
-              },
-              {
-                label: "Clowders",
-                value: String(user.clowdersCount || 0),
-                color: "text-white",
-              },
+          <ProfileSocialStats
+            userId={user.id}
+            followersCount={user.followersCount}
+            followingCount={user.followingCount}
+            clowdersCount={user.clowdersCount}
+            extraStats={[
               {
                 label: "Clone Lv.",
-                value: String(clone?.level || 1),
+                value: clone?.level || 1,
                 color: "text-[#a78bfa]",
               },
               {
@@ -243,23 +235,8 @@ export default function ProfilePage() {
                 value: `${clone?.accuracyPercent || 0}%`,
                 color: "text-[#22d3ee]",
               },
-            ].map(({ label, value, color }, i, arr) => (
-              <div key={label} className="flex items-center">
-                <div className="text-center px-4 py-1">
-                  <p className={cn("text-[15px] font-bold", color)}>
-                    {value}
-                  </p>
-                  <p className="text-[11px] text-white/35">
-                    {label}
-                  </p>
-                </div>
-
-                {i < arr.length - 1 && (
-                  <div className="w-px h-6 bg-white/[0.08]" />
-                )}
-              </div>
-            ))}
-          </div>
+            ]}
+          />
         </div>
       </div>
 
@@ -517,6 +494,20 @@ export default function ProfilePage() {
       {/* Clowders */}
       {tab === "Clowders" && (
         <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Your Clowders</h2>
+              <p className="mt-1 text-xs text-white/40">
+                View, join, and create Clowders.
+              </p>
+            </div>
+            <Link
+              href="/clowders"
+              className="shrink-0 rounded-lg bg-[#4f9fff] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#398be8]"
+            >
+              Create Clowder
+            </Link>
+          </div>
           {clowdersLoading ? (
             <p className="text-center text-white/40 py-8">
               Loading your Clowders...

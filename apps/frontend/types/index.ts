@@ -153,15 +153,32 @@ export type PostType =
 // Clowder
 // ─────────────────────────────────────────────────────────────
 
+export type ClowderMemberRole = "ADMIN" | "MODERATOR" | "MEMBER";
+
 export interface Clowder {
   id: string;
   name: string;
   slug: string;
   description: string | null;
   avatarUrl: string | null;
+  creatorId: string | null;
+  memberCount: number;
   membersCount: number;
+  isMember: boolean;
+  isCreator: boolean;
+  role: ClowderMemberRole | null;
   isJoined: boolean;
   createdAt: string;
+}
+
+export interface ClowderMember {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl: string | null;
+  joinedAt: string;
+  role: ClowderMemberRole;
+  isCreator: boolean;
 }
 // ─────────────────────────────────────────────────────────────
 // Notification

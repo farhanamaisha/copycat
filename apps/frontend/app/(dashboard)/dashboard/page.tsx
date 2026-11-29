@@ -1,7 +1,8 @@
 // apps/frontend/app/(dashboard)/dashboard/page.tsx
 import { ProfileHeader } from "@/components/profile/ProfileHeader";
-import { Feed } from "@/components/feed/Feed";
+import { PostFeed } from "@/components/posts/PostFeed";
 import { RightSidebar } from "@/components/dashboard/RightSidebar";
+import { JoinedClowders } from "@/components/dashboard/JoinedClowders";
 
 export const metadata = {
   title: "Dashboard — Copy Cat",
@@ -14,7 +15,8 @@ export default function DashboardPage() {
       {/* Center column */}
       <div className="flex-1 min-w-0 space-y-5">
         <ProfileHeader />
-        <Feed />
+        <JoinedClowders />
+        <PostFeed />
       </div>
 
       {/* Right sidebar */}

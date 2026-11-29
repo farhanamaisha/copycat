@@ -1,5 +1,13 @@
 // apps/backend/src/ai/ai.controller.ts
-import { Controller, Post, Body, UseGuards, Request } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  UseGuards,
+  Request,
+  Param,
+} from '@nestjs/common';
 import { AiService } from './ai.service';
 import { CloneChatDto } from './dto/chat.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -14,33 +22,61 @@ export class AiController {
    * Send a message to the authenticated user's Clone.
    * Requires a valid JWT (user must be logged in).
    */
-@Post('clone/chat')
-async chatWithClone(
-  @Request() req: { user: { userId: string } },
-  @Body() dto: CloneChatDto,
-) {
-  console.log('========== AI CHAT REQUEST ==========');
-  console.log('User ID:', req.user.userId);
-  console.log('Message:', dto.message);
+  @Post('clone/chat')
+  async chatWithClone(
+    @Request() req: { user: { userId: string } },
+    @Body() dto: CloneChatDto,
+  ) {
+    console.log('========== AI CHAT REQUEST ==========');
+    console.log('User ID:', req.user.userId);
+    console.log('Message:', dto.message);
 
-  try {
+    try {
+      const result = await this.aiService.chatWithClone(
+        req.user.userId,
+        dto.message,
+      );
+
+      console.log('AI CHAT SUCCESS:', result);
+
+      return {
+        success: true,
+        data: result,
+      };
+    } catch (error) {
+      console.error('========== AI CHAT ERROR ==========');
+      console.error(error);
+      throw error;
+    }
+  }
+
+  @Post('clone/:cloneOwnerId/chat')
+  async chatWithPublicClone(
+    @Request() req: { user: { userId: string } },
+    @Param('cloneOwnerId') cloneOwnerId: string,
+    @Body() dto: CloneChatDto,
+  ) {
     const result = await this.aiService.chatWithClone(
       req.user.userId,
       dto.message,
+      cloneOwnerId,
     );
 
-    console.log('AI CHAT SUCCESS:', result);
-
-    return {
-      success: true,
-      data: result,
-    };
-  } catch (error) {
-    console.error('========== AI CHAT ERROR ==========');
-    console.error(error);
-    throw error;
+    return { success: true, data: result };
   }
-}
+
+  @Get('clone/:cloneOwnerId/history')
+  async getCloneChatHistory(
+    @Request() req: { user: { userId: string } },
+    @Param('cloneOwnerId') cloneOwnerId: string,
+  ) {
+    return this.aiService.getCloneChatHistory(req.user.userId, cloneOwnerId);
+  }
+
+  @Get('clone/conversations')
+  async getCloneConversations(@Request() req: { user: { userId: string } }) {
+    return this.aiService.getCloneConversations(req.user.userId);
+  }
 
   /**
    * POST /ai/clone/analyze

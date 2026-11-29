@@ -4,10 +4,12 @@
 import { chatWithClone } from "@/services/api/ai.api";
 import { getChatHistory } from "@/services/api/clone.api";
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { CLONE_MOODS } from "@/constants";
 import { useCloneWidget } from "@/hooks/useDashboard";
 import { Icons } from "@/components/common/Icons";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface ChatMessageType {
   from: "clone" | "user";
@@ -16,6 +18,7 @@ interface ChatMessageType {
 
 export function FloatingCloneWidget() {
   const { isOpen, setIsOpen, currentThought, clone } = useCloneWidget();
+  const { user } = useAuth();
 
   const [showThought, setShowThought] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
@@ -25,6 +28,8 @@ export function FloatingCloneWidget() {
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [sending, setSending] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
 
   const moodConfig = clone
     ? CLONE_MOODS[clone.mood] ?? CLONE_MOODS.curious
@@ -34,27 +39,18 @@ export function FloatingCloneWidget() {
     if (!message.trim() || sending || !clone) return;
 
     const userMessage = message.trim();
-
-    setMessages((prev) => [
-      ...prev,
-      { from: "user", text: userMessage },
-    ]);
-
-    setMessage("");
     setSending(true);
+    setChatError(null);
 
     try {
-      const response = await chatWithClone(userMessage);
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          from: "clone",
-          text: response.data.reply,
-        },
-      ]);
+      await chatWithClone(userMessage);
+      setMessages(await getChatHistory());
+      setMessage("");
     } catch (error) {
       console.error("Chat failed:", error);
+      setChatError(
+        error instanceof Error ? error.message : "Could not send your message.",
+      );
     } finally {
       setSending(false);
     }
@@ -120,6 +116,15 @@ export function FloatingCloneWidget() {
     };
   }, [isOpen, clone]);
 
+  useEffect(() => {
+    if (!isOpen || historyLoading) return;
+
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [historyLoading, isOpen, messages.length, sending]);
+
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
 
@@ -181,7 +186,11 @@ export function FloatingCloneWidget() {
           </div>
 
           {/* Messages */}
-          <div className="h-[200px] overflow-y-auto p-4 space-y-3 scrollbar-thin">
+          <div
+            ref={messagesContainerRef}
+            aria-label="Clone chat messages"
+            className="h-[200px] overflow-y-auto p-4 space-y-3 scrollbar-thin"
+          >
 
             {!clone ? (
               <p className="text-[12px] text-white/50 text-center py-8">
@@ -213,6 +222,12 @@ export function FloatingCloneWidget() {
             )}
           </div>
 
+          {chatError && (
+            <p role="alert" className="px-3 pb-2 text-[11px] text-red-400">
+              {chatError}
+            </p>
+          )}
+
           {/* Input */}
           <div className="p-3 border-t border-white/[0.07]">
             <div className="flex items-center gap-2 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-3 py-2">
@@ -243,6 +258,14 @@ export function FloatingCloneWidget() {
                 <Icons.ChevronRight size={14} />
               </button>
             </div>
+            {clone && user && (
+              <Link
+                href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                className="mt-2 block text-right text-[11px] text-[#4f9fff] hover:text-[#7cb4ff]"
+              >
+                Open in inbox
+              </Link>
+            )}
           </div>
         </div>
       )}

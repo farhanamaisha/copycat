@@ -1,8 +1,10 @@
 // apps/backend/src/ai/ai.service.ts
 import {
+  BadRequestException,
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -13,6 +15,19 @@ type TrainingAnalysis = {
   quality: 'low' | 'medium' | 'high' | 'excellent';
   memory: string | null;
   memoryImportance: number;
+};
+
+export type ClowderChallengeDraft = {
+  title: string;
+  description: string;
+  category:
+    | 'CREATIVE'
+    | 'BRAIN_TEASER'
+    | 'OPINION'
+    | 'HELPING'
+    | 'TRIVIA'
+    | 'CLONE_CHALLENGE';
+  requiredWords: string[];
 };
 
 @Injectable()
@@ -34,17 +49,157 @@ export class AiService {
     this.logger.log('Gemini AI service initialized.');
   }
 
+  async generateClowderChallenge(
+    clowderName: string,
+    description: string | null,
+    recentTitles: string[],
+  ): Promise<ClowderChallengeDraft> {
+    const model = this.gemini.getGenerativeModel({
+      model: 'gemini-3.1-flash-lite',
+    });
+    const result = await model.generateContent(`
+Create one safe, inclusive, original daily community challenge for the Clowder "${clowderName}".
+Clowder topic: ${description || 'general community'}
+Do not repeat or closely imitate these recent titles: ${recentTitles.join(' | ') || 'none'}.
+Choose exactly one category: CREATIVE, BRAIN_TEASER, OPINION, HELPING, TRIVIA, CLONE_CHALLENGE.
+Return only valid JSON with this shape:
+{"title":"...","description":"Clear instructions, under 600 characters.","category":"CREATIVE","requiredWords":["optional","words"]}
+Use 0 to 5 short requiredWords. Avoid sensitive personal information, harmful tasks, or unsafe instructions.
+`);
+    const raw = result.response.text()?.trim() ?? '';
+    const json = raw.match(/\{[\s\S]*\}/)?.[0];
+    if (!json) {
+      throw new Error('Gemini returned an invalid challenge response.');
+    }
+
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed !== 'object' || parsed === null) {
+      throw new Error('Gemini returned an invalid challenge response.');
+    }
+
+    const value = parsed as Record<string, unknown>;
+    const categories: ClowderChallengeDraft['category'][] = [
+      'CREATIVE',
+      'BRAIN_TEASER',
+      'OPINION',
+      'HELPING',
+      'TRIVIA',
+      'CLONE_CHALLENGE',
+    ];
+    const title =
+      typeof value.title === 'string' ? value.title.trim() : '';
+    const challengeDescription =
+      typeof value.description === 'string'
+        ? value.description.trim()
+        : '';
+    const category = value.category;
+    const requiredWords = Array.isArray(value.requiredWords)
+      ? value.requiredWords
+          .filter((word): word is string => typeof word === 'string')
+          .map((word) => word.trim())
+          .filter(Boolean)
+          .slice(0, 5)
+      : [];
+
+    if (
+      !title ||
+      title.length > 100 ||
+      !challengeDescription ||
+      challengeDescription.length > 600 ||
+      typeof category !== 'string' ||
+      !categories.includes(category as ClowderChallengeDraft['category'])
+    ) {
+      throw new Error('Gemini returned an invalid challenge response.');
+    }
+
+    return {
+      title,
+      description: challengeDescription,
+      category: category as ClowderChallengeDraft['category'],
+      requiredWords,
+    };
+  }
+
+  async generateClowderChallengeAnswer(
+    userId: string,
+    challenge: {
+      title: string;
+      description: string;
+      requiredWords: string[];
+    },
+  ): Promise<string> {
+    const clone = await this.prisma.clone.findUnique({
+      where: { userId },
+      include: {
+        user: { select: { displayName: true, username: true } },
+        traits: { orderBy: { value: 'desc' }, take: 8 },
+      },
+    });
+
+    if (!clone) {
+      throw new NotFoundException('Create your Clone before using it here.');
+    }
+
+    const ownerName = clone.user.displayName || clone.user.username;
+    const traits =
+      clone.traits.length > 0
+        ? clone.traits
+            .map((trait) => `${trait.name}: ${trait.value}/100`)
+            .join('\n')
+        : 'No learned traits yet; use a natural, thoughtful voice.';
+    const model = this.gemini.getGenerativeModel({
+      model: 'gemini-3.1-flash-lite',
+    });
+    const result = await model.generateContent(`
+Write a first-person draft for the daily Clowder challenge as ${clone.name}, the AI Clone of ${ownerName}.
+Reflect only this communication profile:
+${traits}
+
+Challenge: ${challenge.title}
+Instructions: ${challenge.description}
+Required words: ${challenge.requiredWords.join(', ') || 'none'}
+
+Return only the draft answer, under 1800 characters. Do not reveal private memories,
+personal data, credentials, or claim to be the human. The member will review and approve this draft.
+`);
+    const answer = result.response.text()?.trim() ?? '';
+
+    if (!answer || answer.length > 2000) {
+      throw new InternalServerErrorException(
+        'The Clone could not generate a usable challenge draft.',
+      );
+    }
+
+    return answer;
+  }
+
   // ============================================================
   // CHAT WITH CLONE
   // ============================================================
 
   async chatWithClone(
     userId: string,
-    message: string,
-  ): Promise<{ reply: string; cloneId: string }> {
+    message: unknown,
+    cloneOwnerId = userId,
+  ): Promise<{
+    reply: string;
+    cloneId: string;
+    conversationId: string;
+    userMessage: { id: string; content: string; createdAt: string };
+    cloneMessage: { id: string; content: string; createdAt: string };
+  }> {
+    if (typeof message !== 'string' || !message.trim()) {
+      throw new BadRequestException('Message content cannot be empty.');
+    }
+    const content = message.trim();
+    if (content.length > 2000) {
+      throw new BadRequestException('Messages cannot exceed 2000 characters.');
+    }
+
     const clone = await this.prisma.clone.findUnique({
-      where: { userId },
+      where: { userId: cloneOwnerId },
       include: {
+        user: { select: { displayName: true, username: true } },
         traits: {
           orderBy: { value: 'desc' },
           take: 5,
@@ -57,67 +212,19 @@ export class AiService {
     });
 
     if (!clone) {
-      return {
-        reply:
-          "I'm still being created! Train me a little and I'll start developing a personality. 🐱",
-        cloneId: 'none',
-      };
+      throw new NotFoundException('Clone not found.');
     }
 
-    // ----------------------------------------------------------
-    // Find or create conversation
-    // ----------------------------------------------------------
-
-    let conversation =
-      await this.prisma.chatConversation.findFirst({
-        where: {
-          userId,
-          cloneId: clone.id,
-        },
-      });
-
-    if (!conversation) {
-      conversation =
-        await this.prisma.chatConversation.create({
-          data: {
-            userId,
-            cloneId: clone.id,
-            title: 'Clone Chat',
-          },
-        });
-    }
-
-    // ----------------------------------------------------------
-    // Save current user message
-    // ----------------------------------------------------------
-
-    const savedUserMessage =
-      await this.prisma.chatMessage.create({
-        data: {
-          conversationId: conversation.id,
-          role: 'USER',
-          content: message,
-        },
-      });
-
-    // ----------------------------------------------------------
-    // Retrieve earlier conversation messages
-    // ----------------------------------------------------------
-
-    const previousMessages =
-      await this.prisma.chatMessage.findMany({
-        where: {
-          conversationId: conversation.id,
-          id: {
-            not: savedUserMessage.id,
-          },
-        },
-        orderBy: {
-          createdAt: 'desc',
-        },
-        take: 30,
-      });
-
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { userId, cloneId: clone.id },
+    });
+    const previousMessages = conversation
+      ? await this.prisma.chatMessage.findMany({
+          where: { conversationId: conversation.id },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 30,
+        })
+      : [];
     previousMessages.reverse();
 
     // ----------------------------------------------------------
@@ -145,7 +252,7 @@ export class AiService {
         .split(/\s+/)
         .filter((word) => word.length > 2);
 
-    const messageWords = new Set(normalizeWords(message));
+    const messageWords = new Set(normalizeWords(content));
 
     const relevantMemories = clone.memories
       .map((memory) => {
@@ -233,11 +340,13 @@ export class AiService {
     // System prompt: personality + retrieved memories + examples
     // ----------------------------------------------------------
 
+    const cloneOwnerName =
+      clone.user.displayName || clone.user.username;
     const systemPrompt = `
-You are ${clone.name}, the user's digital Clone.
+You are ${clone.name}, the digital Clone of ${cloneOwnerName}.
 
 You are NOT a generic AI assistant. You are a digital personality
-that is learning to reflect the user's personality, communication
+that is learning to reflect ${cloneOwnerName}'s personality, communication
 style, opinions, preferences, humor, and personal memories.
 
 PERSONALITY TRAITS:
@@ -263,10 +372,10 @@ ${fewShotContext}
 
 PERSONALITY AND RESPONSE RULES:
 
-1. Respond as ${clone.name}, the user's digital Clone.
+1. Respond as ${clone.name}, ${cloneOwnerName}'s digital Clone.
 2. Use the personality traits to guide your tone, reasoning,
    humor, empathy, creativity, logic, and curiosity.
-3. Use relevant personal memories as factual knowledge about the user.
+3. Use relevant personal memories as factual knowledge about ${cloneOwnerName}.
 4. If a question asks about information contained in a memory,
    answer using that memory directly.
 5. Do not invent personal facts that are not in the memories
@@ -313,7 +422,7 @@ ${historyContext || 'No previous conversation.'}
 
 CURRENT USER MESSAGE:
 
-${message}
+${content}
 
 Respond as the Clone using the personality traits,
 relevant memories, and previous examples above.
@@ -323,24 +432,65 @@ relevant memories, and previous examples above.
 
       const reply =
         result.response.text()?.trim() ||
-        "I'm thinking... 🐱 Ask me again?";
+        '';
 
-      // --------------------------------------------------------
-      // Save Clone response
-      // --------------------------------------------------------
+      if (!reply) {
+        throw new Error('Gemini returned an empty Clone response.');
+      }
 
-      await this.prisma.chatMessage.create({
-        data: {
-          conversationId: conversation.id,
-          role: 'CLONE',
-          content: reply,
-          model: 'gemini-3.1-flash-lite',
-        },
+      const userMessageAt = new Date();
+      const cloneMessageAt = new Date(userMessageAt.getTime() + 1);
+      const savedChat = await this.prisma.$transaction(async (transaction) => {
+        const savedConversation = await transaction.chatConversation.upsert({
+          where: { userId_cloneId: { userId, cloneId: clone.id } },
+          update: { updatedAt: cloneMessageAt },
+          create: {
+            userId,
+            cloneId: clone.id,
+            title: 'Clone Chat',
+            updatedAt: cloneMessageAt,
+          },
+        });
+
+        const userMessage = await transaction.chatMessage.create({
+          data: {
+            conversationId: savedConversation.id,
+            role: 'USER',
+            content,
+            createdAt: userMessageAt,
+          },
+        });
+        const cloneMessage = await transaction.chatMessage.create({
+          data: {
+            conversationId: savedConversation.id,
+            role: 'CLONE',
+            content: reply,
+            model: 'gemini-3.1-flash-lite',
+            createdAt: cloneMessageAt,
+          },
+        });
+
+        return {
+          conversationId: savedConversation.id,
+          userMessage,
+          cloneMessage,
+        };
       });
 
       return {
         reply,
         cloneId: clone.id,
+        conversationId: savedChat.conversationId,
+        userMessage: {
+          id: savedChat.userMessage.id,
+          content: savedChat.userMessage.content,
+          createdAt: savedChat.userMessage.createdAt.toISOString(),
+        },
+        cloneMessage: {
+          id: savedChat.cloneMessage.id,
+          content: savedChat.cloneMessage.content,
+          createdAt: savedChat.cloneMessage.createdAt.toISOString(),
+        },
       };
     } catch (error) {
       this.logger.error(
@@ -354,6 +504,76 @@ relevant memories, and previous examples above.
         'Failed to generate Clone response. Please try again.',
       );
     }
+  }
+
+  async getCloneChatHistory(userId: string, cloneOwnerId: string) {
+    const clone = await this.prisma.clone.findUnique({
+      where: { userId: cloneOwnerId },
+      select: { id: true },
+    });
+
+    if (!clone) {
+      throw new NotFoundException('Clone not found.');
+    }
+
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { userId, cloneId: clone.id },
+      include: {
+        messages: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+
+    return (conversation?.messages ?? []).map((chatMessage) => ({
+      id: chatMessage.id,
+      from: chatMessage.role === 'USER' ? 'user' : 'clone',
+      text: chatMessage.content,
+      createdAt: chatMessage.createdAt.toISOString(),
+    }));
+  }
+
+  async getCloneConversations(userId: string) {
+    const conversations = await this.prisma.chatConversation.findMany({
+      where: { userId },
+      include: {
+        clone: {
+          include: {
+            user: {
+              select: {
+                id: true,
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+              },
+            },
+          },
+        },
+        messages: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return conversations.map((conversation) => ({
+      id: conversation.id,
+      cloneId: conversation.cloneId,
+      cloneOwnerId: conversation.clone.userId,
+      cloneName: conversation.clone.name,
+      cloneAvatarUrl: conversation.clone.avatarUrl,
+      ownerUsername: conversation.clone.user.username,
+      ownerName:
+        conversation.clone.user.displayName ||
+        conversation.clone.user.username,
+      ownerAvatarUrl: conversation.clone.user.avatarUrl,
+      isOwnClone: conversation.clone.userId === userId,
+      lastMessage: conversation.messages[0]?.content ?? null,
+      lastMessageAt:
+        conversation.messages[0]?.createdAt.toISOString() ?? null,
+      updatedAt: conversation.updatedAt.toISOString(),
+    }));
   }
 
   // ============================================================

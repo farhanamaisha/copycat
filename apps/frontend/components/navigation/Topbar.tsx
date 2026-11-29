@@ -6,17 +6,36 @@ import Link from "next/link";
 import { Icons } from "@/components/common/Icons";
 import { Avatar } from "@/components/common/Avatar";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
+import { CreatePostModal } from "@/components/posts/CreatePostModal";
 import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
+import { createPost } from "@/services/api/feed.api";
 import { ROUTES } from "@/constants";
 import { cn } from "@/lib/utils";
 
 export function Topbar() {
   const { user, clone } = useCurrentUser();
   const { unreadCount } = useNotifications();
+  const [showPostModal, setShowPostModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const userRef = useRef<HTMLDivElement | null>(null);
+
+  async function handleCreatePost(data: {
+    content: string;
+    imageFiles: File[];
+    tags: string[];
+  }) {
+    if (data.imageFiles.length > 0) {
+      throw new Error("Image uploads are not supported by the post API yet.");
+    }
+
+    await createPost({
+      content: data.content,
+      tags: data.tags,
+    });
+    window.dispatchEvent(new Event("copycat:post-created"));
+  }
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -33,6 +52,7 @@ export function Topbar() {
   }, []);
 
   return (
+    <>
     <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-6 border-b border-white/[0.06] bg-[#080811]/90 backdrop-blur-xl">
     {/* Search */}
 <Link
@@ -49,17 +69,8 @@ export function Topbar() {
       <div className="flex items-center gap-2">
         {/* Write post */}
        <button
-  onClick={() => {
-    document
-      .getElementById("post-composer")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-
-    setTimeout(() => {
-      document
-        .getElementById("post-composer-input")
-        ?.focus();
-    }, 400);
-  }}
+  onClick={() => setShowPostModal(true)}
+  aria-label="Create a post"
   className="hidden sm:flex items-center gap-1.5 px-3 h-8 rounded-[9px] bg-[#4f9fff]/10 border border-[#4f9fff]/20 text-[#4f9fff] text-[12px] font-medium hover:bg-[#4f9fff]/20 transition-all"
 >
   <Icons.Plus size={14} />
@@ -154,5 +165,11 @@ export function Topbar() {
         </div>
       </div>
     </header>
+    <CreatePostModal
+      isOpen={showPostModal}
+      onClose={() => setShowPostModal(false)}
+      onSubmit={handleCreatePost}
+    />
+    </>
   );
 }

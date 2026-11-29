@@ -9,10 +9,20 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { IsIn, IsOptional, IsString } from 'class-validator';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 import { PostsService } from './posts.service';
+
+const REACTION_TYPES = ['like', '❤️', '🔥', '😂', '😮', '😢', '🤯', '🐱'];
+
+class ReactionDto {
+  @IsOptional()
+  @IsString()
+  @IsIn(REACTION_TYPES)
+  type?: string;
+}
 
 @Controller('posts')
 export class PostsController {
@@ -123,10 +133,12 @@ export class PostsController {
   togglePostReaction(
     @Req() req,
     @Param('postId') postId: string,
+    @Body() body: ReactionDto,
   ) {
     return this.postsService.toggleLike(
       postId,
       req.user.userId,
+      body.type,
     );
   }
 
@@ -136,10 +148,12 @@ export class PostsController {
   toggleCommentReaction(
     @Req() req,
     @Param('commentId') commentId: string,
+    @Body() body: ReactionDto,
   ) {
     return this.postsService.toggleCommentReaction(
       commentId,
       req.user.userId,
+      body.type,
     );
   }
 

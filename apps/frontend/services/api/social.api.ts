@@ -96,7 +96,18 @@ export async function followUser(userId: string): Promise<{ success: boolean; da
 export async function unfollowUser(userId: string): Promise<{ success: boolean; data: { following: boolean } }> {
   return request(`/social/follow/${userId}`, { method: 'DELETE' });
 }
-
+export async function getFollowStatus(
+  userId: string
+): Promise<{
+  success: boolean;
+  data: {
+    isFollowing: boolean;
+    isFollowedBy: boolean;
+    isMutual: boolean;
+  };
+}> {
+  return request(`/social/follow/status/${userId}`);
+}
 export async function getFollowers(userId: string): Promise<{ success: boolean; data: SearchedUser[] }> {
   return request(`/social/followers/${userId}`);
 }
@@ -106,7 +117,18 @@ export async function getFollowing(userId: string): Promise<{ success: boolean; 
 }
 
 // ─── Connections ──────────────────────────────────────────────────────────────
-
+export async function getConnectionStatus(
+  userId: string,
+): Promise<{
+  success: boolean;
+  data: {
+    status: 'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED';
+    connectionId: string | null;
+    isSender: boolean;
+  };
+}> {
+  return request(`/social/connections/status/${userId}`);
+}
 export async function sendConnection(userId: string): Promise<{ success: boolean; data: { message: string } }> {
   return request(`/social/connections/send/${userId}`, { method: 'POST' });
 }

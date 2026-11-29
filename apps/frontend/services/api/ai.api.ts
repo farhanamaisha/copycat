@@ -1,5 +1,7 @@
 // apps/frontend/services/api/ai.api.ts
 
+import { apiClient } from "./client";
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 if (!BASE_URL) {
@@ -16,7 +18,40 @@ export interface CloneChatResponse {
   data: {
     reply: string;
     cloneId: string;
+    conversationId: string;
+    userMessage: {
+      id: string;
+      content: string;
+      createdAt: string;
+    };
+    cloneMessage: {
+      id: string;
+      content: string;
+      createdAt: string;
+    };
   };
+}
+
+export interface CloneChatMessage {
+  id: string;
+  from: "user" | "clone";
+  text: string;
+  createdAt: string;
+}
+
+export interface CloneChatConversation {
+  id: string;
+  cloneId: string;
+  cloneOwnerId: string;
+  cloneName: string;
+  cloneAvatarUrl: string | null;
+  ownerUsername: string;
+  ownerName: string;
+  ownerAvatarUrl: string | null;
+  isOwnClone: boolean;
+  lastMessage: string | null;
+  lastMessageAt: string | null;
+  updatedAt: string;
 }
 
 /**
@@ -54,4 +89,28 @@ export async function chatWithClone(message: string): Promise<CloneChatResponse>
   }
 
   return json;
+}
+
+export async function chatWithPublicClone(
+  cloneOwnerId: string,
+  message: string,
+): Promise<CloneChatResponse> {
+  return apiClient.post<CloneChatResponse>(
+    `/ai/clone/${encodeURIComponent(cloneOwnerId)}/chat`,
+    { message },
+  );
+}
+
+export async function getCloneChatHistory(
+  cloneOwnerId: string,
+): Promise<CloneChatMessage[]> {
+  return apiClient.get<CloneChatMessage[]>(
+    `/ai/clone/${encodeURIComponent(cloneOwnerId)}/history`,
+  );
+}
+
+export async function getCloneConversations(): Promise<
+  CloneChatConversation[]
+> {
+  return apiClient.get<CloneChatConversation[]>("/ai/clone/conversations");
 }

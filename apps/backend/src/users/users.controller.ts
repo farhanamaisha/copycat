@@ -1,14 +1,12 @@
+
 import {
   Controller,
   Get,
   Patch,
-  Post,
-  Delete,
   Req,
   Param,
   Body,
   UseGuards,
-  BadRequestException,
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -64,20 +62,5 @@ export class UsersController {
     },
   ) {
     return this.usersService.updateProfile(req.user.userId, data);
-  }
-
-  @Post(':userId/follow')
-  @UseGuards(JwtAuthGuard)
-  follow(@Req() req: RequestWithUser, @Param('userId') targetUserId: string) {
-    if (req.user.userId === targetUserId) {
-      throw new BadRequestException('Cannot follow yourself');
-    }
-    return this.usersService.toggleFollow(req.user.userId, targetUserId);
-  }
-
-  @Delete(':userId/follow')
-  @UseGuards(JwtAuthGuard)
-  unfollow(@Req() req: RequestWithUser, @Param('userId') targetUserId: string) {
-    return this.usersService.toggleFollow(req.user.userId, targetUserId);
   }
 }

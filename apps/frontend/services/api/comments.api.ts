@@ -1,10 +1,11 @@
 
 import { apiClient } from "./client";
+import type { ReactionSummary, ReactionType } from "@/types/systems";
 
 export interface CommentAuthor {
   id: string;
   username: string;
-  displayName: string;
+  displayName: string | null;
   avatarUrl: string | null;
 }
 
@@ -17,6 +18,7 @@ export interface ApiComment {
   reactionsCount: number;
   isReacted: boolean;
   reactionType: string | null;
+  reactions: ReactionSummary[];
   createdAt: string;
   updatedAt: string;
 }
@@ -43,21 +45,17 @@ export async function deleteComment(
   return apiClient.delete(`/posts/comments/${commentId}`);
 }
 
-export async function likeComment(
+export async function reactToComment(
   postId: string,
-  commentId: string
-): Promise<void> {
-  await apiClient.post(
+  commentId: string,
+  type: ReactionType,
+): Promise<{
+  reacted: boolean;
+  reactionType: string | null;
+  reactionsCount: number;
+}> {
+  return apiClient.post(
     `/posts/${postId}/comments/${commentId}/reaction`,
-    {}
-  );
-}
-
-export async function unlikeComment(
-  postId: string,
-  commentId: string
-): Promise<void> {
-  await apiClient.delete(
-    `/posts/${postId}/comments/${commentId}/reaction`
+    { type }
   );
 }

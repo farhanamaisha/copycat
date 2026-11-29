@@ -4,11 +4,14 @@
 import { useEffect, useState } from "react";
 import { cn, formatNumber, formatRelativeTime } from "@/lib/utils";
 import { CommentSection } from "@/components/comments/CommentSection";
+import { useAuth } from "@/contexts/AuthContext";
+import { ReactionPicker } from "@/components/reactions/ReactionPicker";
+import type { ReactionType } from "@/types/systems";
 import {
   getComments,
   createComment,
-  likeComment,
-  unlikeComment,
+  deleteComment,
+  reactToComment,
   type ApiComment,
 } from "@/services/api/comments.api";
 import type { BackendPost } from "@/services/api/feed.api";
@@ -16,14 +19,17 @@ import type { BackendPost } from "@/services/api/feed.api";
 interface PostCardProps {
   post: BackendPost;
   onLike: (id: string) => void | Promise<void>;
+  onReaction: (id: string, type: ReactionType) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
 }
 
 export function PostCard({
   post,
   onLike,
+  onReaction,
   onDelete,
 }: PostCardProps) {
+  const { user } = useAuth();
   const [showComments, setShowComments] = useState(false);
   const [comments, setComments] = useState<ApiComment[]>([]);
   const [commentsLoaded, setCommentsLoaded] = useState(false);
@@ -80,28 +86,53 @@ export function PostCard({
     setCommentsLoaded(true);
   }
 
-  async function handleLikeComment(commentId: string) {
+  async function handleDeleteComment(commentId: string) {
+    await deleteComment(commentId);
+    setComments((previous) =>
+      previous.filter((comment) => comment.id !== commentId)
+    );
+  }
+
+  async function handleReactComment(
+    commentId: string,
+    type: ReactionType,
+  ) {
     const comment = comments.find((item) => item.id === commentId);
 
     if (!comment) return;
 
-    if (comment.isReacted) {
-      await unlikeComment(post.id, commentId);
-    } else {
-      await likeComment(post.id, commentId);
-    }
+    const result = await reactToComment(post.id, commentId, type);
+    const previousType = comment.reactions.find(
+      (reaction) => reaction.hasReacted,
+    )?.type;
 
     setComments((previous) =>
       previous.map((item) =>
         item.id === commentId
           ? {
               ...item,
-              isReacted: !comment.isReacted,
-              reactionType: comment.isReacted ? null : "like",
-              reactionsCount: Math.max(
-                0,
-                item.reactionsCount + (comment.isReacted ? -1 : 1)
-              ),
+              reactions: item.reactions
+                .map((reaction) => {
+                  let count = reaction.count;
+                  if (reaction.type === previousType) count -= 1;
+                  if (result.reacted && reaction.type === type) count += 1;
+
+                  return {
+                    ...reaction,
+                    count,
+                    hasReacted: result.reacted && reaction.type === type,
+                  };
+                })
+                .filter((reaction) => reaction.count > 0)
+                .concat(
+                  result.reacted &&
+                    !item.reactions.some((reaction) => reaction.type === type)
+                    ? [{ type, count: 1, hasReacted: true }]
+                    : [],
+                ),
+              isReacted: result.reacted,
+              reactionType: result.reactionType,
+              reactionsCount: result.reactionsCount,
             }
           : item
       )
@@ -212,6 +243,12 @@ export function PostCard({
 
         {/* Actions */}
         <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/[0.05]">
+          <ReactionPicker
+            reactions={post.reactions}
+            onReact={(type) => void onReaction(post.id, type)}
+            size="sm"
+          />
+
           <ActionBtn
             onClick={() => void onLike(post.id)}
             active={post.isLiked}
@@ -263,8 +300,10 @@ export function PostCard({
               <CommentSection
                 postId={post.id}
                 comments={comments}
+                currentUserId={user?.id ?? null}
                 onAddComment={handleAddComment}
-                onLikeComment={handleLikeComment}
+                onDeleteComment={handleDeleteComment}
+                onReactComment={handleReactComment}
               />
             )}
           </div>

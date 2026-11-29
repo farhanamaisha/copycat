@@ -25,6 +25,7 @@ yarn-error.log*
 
 # Testing
 coverage/
+apps/backend/test-results/
 
 # Vercel
 .vercel/

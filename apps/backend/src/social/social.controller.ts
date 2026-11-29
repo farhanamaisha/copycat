@@ -94,7 +94,18 @@ export class SocialController {
   }
 
   // ─── Connections ──────────────────────────────────────────────────────────
+  @Get('connections/status/:userId')
+async getConnectionStatus(
+  @Request() req: { user: { userId: string } },
+  @Param('userId') userId: string,
+) {
+  const result = await this.socialService.getConnectionStatus(
+    req.user.userId,
+    userId,
+  );
 
+  return { success: true, data: result };
+}
   @Post('connections/send/:userId')
   async sendConnection(
     @Request() req: { user: { userId: string } },

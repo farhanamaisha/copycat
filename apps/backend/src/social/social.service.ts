@@ -247,36 +247,54 @@ export class SocialService {
   }
 
   async getFollowStatus(
-    currentUserId: string,
-    targetUserId: string,
-  ) {
-    const [isFollowing, isFollowedBy] =
-      await Promise.all([
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: currentUserId,
-              followingId: targetUserId,
-            },
-          },
-        }),
-        this.prisma.follow.findUnique({
-          where: {
-            followerId_followingId: {
-              followerId: targetUserId,
-              followingId: currentUserId,
-            },
-          },
-        }),
-      ]);
+  currentUserId: string,
+  targetUserId: string,
+) {
+  const follows = await this.prisma.follow.findMany({
+    where: {
+      OR: [
+        {
+          followerId: currentUserId,
+          followingId: targetUserId,
+        },
+        {
+          followerId: targetUserId,
+          followingId: currentUserId,
+        },
+      ],
+    },
+    select: {
+      followerId: true,
+      followingId: true,
+    },
+  });
 
-    return {
-      isFollowing: !!isFollowing,
-      isFollowedBy: !!isFollowedBy,
-      isMutual: !!isFollowing && !!isFollowedBy,
-    };
-  }
+  const isFollowing = follows.some(
+    (follow) =>
+      follow.followerId === currentUserId &&
+      follow.followingId === targetUserId,
+  );
 
+  const isFollowedBy = follows.some(
+    (follow) =>
+      follow.followerId === targetUserId &&
+      follow.followingId === currentUserId,
+  );
+
+  console.log('FOLLOW STATUS:', {
+    currentUserId,
+    targetUserId,
+    follows,
+    isFollowing,
+    isFollowedBy,
+  });
+
+  return {
+    isFollowing,
+    isFollowedBy,
+    isMutual: isFollowing && isFollowedBy,
+  };
+}
   async getSuggestedUsers(
     currentUserId: string,
     limit = 8,
@@ -465,7 +483,55 @@ export class SocialService {
   }
 
   // ─── Connections ──────────────────────────────────────────────────────────
+  async getConnectionStatus(
+  currentUserId: string,
+  targetUserId: string,
+) {
+  if (currentUserId === targetUserId) {
+    return {
+      status: 'NONE',
+      connectionId: null,
+      isSender: false,
+    };
+  }
 
+  const connection = await this.prisma.connection.findFirst({
+    where: {
+      OR: [
+        {
+          senderId: currentUserId,
+          receiverId: targetUserId,
+        },
+        {
+          senderId: targetUserId,
+          receiverId: currentUserId,
+        },
+      ],
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+    select: {
+      id: true,
+      senderId: true,
+      status: true,
+    },
+  });
+
+  if (!connection) {
+    return {
+      status: 'NONE',
+      connectionId: null,
+      isSender: false,
+    };
+  }
+
+  return {
+    status: connection.status,
+    connectionId: connection.id,
+    isSender: connection.senderId === currentUserId,
+  };
+}
   async sendConnection(
     senderId: string,
     receiverId: string,

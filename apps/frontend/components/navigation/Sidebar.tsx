@@ -1,6 +1,7 @@
 // apps/frontend/components/navigation/Sidebar.tsx
 "use client";
 
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -8,11 +9,12 @@ import { Avatar } from "@/components/common/Avatar";
 import { Icons } from "@/components/common/Icons";
 import { ROUTES } from "@/constants";
 import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
+import { getConversations } from "@/services/api/message.api";
 
 const NAV_ITEMS = [
   { id: "home", label: "Home", href: ROUTES.DASHBOARD, Icon: Icons.Home },
   { id: "feed", label: "Feed", href: ROUTES.FEED, Icon: Icons.Feed },
-  { id: "messages", label: "Messages", href: ROUTES.MESSAGES, Icon: Icons.Messages, badge: 3 },
+  { id: "messages", label: "Messages", href: ROUTES.MESSAGES, Icon: Icons.Messages },
   { id: "clowders", label: "Clowders", href: ROUTES.CLOWDERS, Icon: Icons.Clowders },
   { id: "explore", label: "Explore", href: ROUTES.EXPLORE, Icon: Icons.Explore },
   { id: "search", label: "Search", href: "/search", Icon: Icons.Search },
@@ -31,6 +33,58 @@ export function Sidebar() {
   const router = useRouter();
   const { user, clone, isLoading } = useCurrentUser();
   const { unreadCount } = useNotifications();
+  const userId = user?.id;
+  const [unreadMessageData, setUnreadMessageData] = useState<{
+    userId: string;
+    count: number;
+  } | null>(null);
+  const unreadMessageCount =
+    unreadMessageData && unreadMessageData.userId === userId
+      ? unreadMessageData.count
+      : 0;
+
+  useEffect(() => {
+    if (!userId) return;
+
+    let active = true;
+    let requestInFlight = false;
+
+    const loadUnreadMessages = async () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+
+      try {
+        const conversations = await getConversations();
+        if (active) {
+          setUnreadMessageData({
+            userId,
+            count: conversations.reduce(
+              (total, conversation) => total + conversation.unreadCount,
+              0,
+            ),
+          });
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Failed to load unread message count:", error);
+        }
+      } finally {
+        requestInFlight = false;
+      }
+    };
+
+    void loadUnreadMessages();
+    const intervalId = window.setInterval(() => {
+      void loadUnreadMessages();
+    }, 15_000);
+    window.addEventListener("focus", loadUnreadMessages);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", loadUnreadMessages);
+    };
+  }, [pathname, userId]);
 
   return (
     <aside className="fixed left-0 top-0 h-screen w-64 flex flex-col border-r border-white/[0.06] bg-[#080811]/95 backdrop-blur-xl z-40">
@@ -102,10 +156,13 @@ export function Sidebar() {
 
       {/* Main nav */}
       <nav className="flex-1 overflow-y-auto px-3 mt-4 space-y-0.5">
-        {NAV_ITEMS.map(({ id, label, href, Icon, ...rest }) => {
-          const badge = "badge" in rest ? rest.badge : undefined;
+        {NAV_ITEMS.map(({ id, label, href, Icon }) => {
           const isNotifications = id === "notifications";
-          const resolvedBadge = isNotifications ? unreadCount : badge;
+          const resolvedBadge = isNotifications
+            ? unreadCount
+            : id === "messages"
+              ? unreadMessageCount
+              : undefined;
           const isActive = pathname === href || pathname?.startsWith(href + "/");
 
           return (

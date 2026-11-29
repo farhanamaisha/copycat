@@ -44,6 +44,7 @@ export function CreatePostModal({
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [charCount, setCharCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -54,6 +55,7 @@ export function CreatePostModal({
     if (value.length <= MAX_CHARS) {
       setContent(value);
       setCharCount(value.length);
+      setSubmitError(null);
     }
   }
 
@@ -95,6 +97,10 @@ export function CreatePostModal({
         aiGenerated: mode === "clone",
       });
       handleClose();
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error ? error.message : "Could not create post."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -117,6 +123,7 @@ export function CreatePostModal({
     setTags([]);
     setTagInput("");
     setMode("text");
+    setSubmitError(null);
     onClose();
   }
 
@@ -282,6 +289,11 @@ export function CreatePostModal({
 
         {/* Footer */}
         <div className="px-5 py-4 mt-2 border-t border-white/[0.07]">
+          {submitError && (
+            <p role="alert" className="mb-3 text-xs text-red-400">
+              {submitError}
+            </p>
+          )}
           <div className="flex items-center gap-3">
             {/* Tag input */}
             <div className="flex items-center gap-1.5 flex-1">

@@ -5,17 +5,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PostCard } from "./PostCard";
 import { PostSkeleton } from "./PostSkeleton";
 import { CreatePostModal } from "./CreatePostModal";
+import { Avatar } from "@/components/common/Avatar";
+import { useAuth } from "@/contexts/AuthContext";
 import {
   getFeed,
   createPost,
-  likePost,
+  reactToPost,
   deletePost,
   type BackendPost,
 } from "@/services/api/feed.api";
+import type { ReactionType } from "@/types/systems";
 
 const PAGE_SIZE = 20;
 
 export function PostFeed() {
+  const { user } = useAuth();
   const [posts, setPosts] = useState<BackendPost[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -53,6 +57,17 @@ export function PostFeed() {
 
   useEffect(() => {
     void loadInitialFeed();
+  }, [loadInitialFeed]);
+
+  useEffect(() => {
+    function handlePostCreated() {
+      void loadInitialFeed();
+    }
+
+    window.addEventListener("copycat:post-created", handlePostCreated);
+    return () => {
+      window.removeEventListener("copycat:post-created", handlePostCreated);
+    };
   }, [loadInitialFeed]);
 
   const loadMore = useCallback(async () => {
@@ -100,29 +115,58 @@ export function PostFeed() {
   }, [loadMore, hasMore, isLoading]);
 
   async function handleLike(id: string) {
-    const previous = posts;
+    await handleReaction(id, "❤️");
+  }
 
-    setPosts((current) =>
-      current.map((post) =>
-        post.id === id
-          ? {
-              ...post,
-              isLiked: !post.isLiked,
-              likesCount: Math.max(
-                0,
-                post.likesCount + (post.isLiked ? -1 : 1)
-              ),
-            }
-          : post
-      )
-    );
-
+  async function handleReaction(id: string, type: ReactionType) {
     try {
-      await likePost(id);
+      const result = await reactToPost(id, type);
+
+      setPosts((current) =>
+        current.map((post) => {
+          if (post.id !== id) return post;
+
+          const previousType = post.reactions.find(
+            (reaction) => reaction.hasReacted,
+          )?.type;
+          const sameReaction = previousType === type;
+          const reactions = post.reactions
+            .map((reaction) => {
+              const isSelectedType = reaction.type === type;
+              let count = reaction.count;
+
+              if (reaction.type === previousType) count -= 1;
+              if (result.liked && isSelectedType) count += 1;
+
+              return {
+                ...reaction,
+                count,
+                hasReacted: result.liked && isSelectedType,
+              };
+            })
+            .filter((reaction) => reaction.count > 0);
+
+          if (result.liked && !sameReaction && !reactions.some(
+            (reaction) => reaction.type === type,
+          )) {
+            reactions.push({
+              type,
+              count: 1,
+              hasReacted: true,
+            });
+          }
+
+          return {
+            ...post,
+            reactions,
+            likesCount: result.likesCount,
+            isLiked: result.liked,
+          };
+        }),
+      );
     } catch (err) {
-      setPosts(previous);
       setError(
-        err instanceof Error ? err.message : "Could not update like."
+        err instanceof Error ? err.message : "Could not react to post.",
       );
     }
   }
@@ -170,9 +214,11 @@ export function PostFeed() {
         onClick={() => setShowModal(true)}
         className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.12] transition-all text-left group"
       >
-        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[11px] font-semibold text-white/50">
-          Me
-        </div>
+        <Avatar
+          name={user?.displayName ?? user?.username ?? "You"}
+          src={user?.avatarUrl ?? undefined}
+          size="sm"
+        />
 
         <span className="text-[14px] text-white/30 group-hover:text-white/50 transition-colors flex-1">
           What&apos;s on your mind? Share with your world…
@@ -214,6 +260,7 @@ export function PostFeed() {
                 key={post.id}
                 post={post}
                 onLike={handleLike}
+                onReaction={handleReaction}
                 onDelete={handleDelete}
               />
             ))}

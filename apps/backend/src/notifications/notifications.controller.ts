@@ -3,11 +3,15 @@ import {
   Get,
   Patch,
   Delete,
+  Post,
   Param,
   Query,
+  Body,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { IsNotEmpty, IsString, IsUrl, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 
 import { NotificationsService } from './notifications.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -18,12 +22,64 @@ type RequestWithUser = {
   };
 };
 
+class PushSubscriptionKeysDto {
+  @IsString()
+  @IsNotEmpty()
+  p256dh: string;
+
+  @IsString()
+  @IsNotEmpty()
+  auth: string;
+}
+
+class PushSubscriptionDto {
+  @IsUrl({ require_tld: false })
+  endpoint: string;
+
+  @ValidateNested()
+  @Type(() => PushSubscriptionKeysDto)
+  keys: PushSubscriptionKeysDto;
+}
+
+class RemovePushSubscriptionDto {
+  @IsUrl({ require_tld: false })
+  endpoint: string;
+}
+
 @Controller('notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationsController {
   constructor(
     private readonly notificationsService: NotificationsService,
   ) {}
+
+  @Post('push-subscriptions')
+  async savePushSubscription(
+    @Req() req: RequestWithUser,
+    @Body() body: PushSubscriptionDto,
+  ) {
+    const subscription =
+      await this.notificationsService.savePushSubscription(
+        req.user.userId,
+        body,
+      );
+
+    return { success: true, data: subscription };
+  }
+
+  @Delete('push-subscriptions')
+  async removePushSubscription(
+    @Req() req: RequestWithUser,
+    @Body() body: RemovePushSubscriptionDto,
+  ) {
+    const result =
+      await this.notificationsService.removePushSubscription(
+        req.user.userId,
+        body.endpoint,
+      );
+
+    return { success: true, data: result };
+  }
 
   // GET /notifications
   @Get()

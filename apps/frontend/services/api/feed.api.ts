@@ -1,5 +1,6 @@
 
 import { apiClient } from "./client";
+import type { ReactionSummary, ReactionType } from "@/types/systems";
 
 export interface BackendPostAuthor {
   id: string;
@@ -20,6 +21,7 @@ export interface BackendPost {
   repostsCount: number;
   commentsCount: number;
   comments: unknown[];
+  reactions: ReactionSummary[];
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +67,17 @@ export async function likePost(postId: string): Promise<BackendPost> {
     `/posts/${postId}/like`,
     {},
   );
+}
+
+export async function reactToPost(
+  postId: string,
+  type: ReactionType,
+): Promise<{ liked: boolean; reactionType: string | null; likesCount: number }> {
+  return apiClient.post<{
+    liked: boolean;
+    reactionType: string | null;
+    likesCount: number;
+  }>(`/posts/${postId}/reaction`, { type });
 }
 
 export async function deletePost(postId: string): Promise<void> {

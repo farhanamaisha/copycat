@@ -98,10 +98,11 @@ export const apiClient = {
     return parseResponse<T>(response);
   },
 
-  async delete<T>(path: string): Promise<T> {
+  async delete<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch(`${BASE_URL}${path}`, {
       method: "DELETE",
       headers: buildHeaders(),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
 
     return parseResponse<T>(response);

@@ -10,6 +10,7 @@ import {
   deleteNotification,
   type Notification,
 } from "@/services/api/notifications.api";
+import PushSubscriptionControl from "@/components/notifications/PushSubscriptionControl";
 
 const TYPE_CONFIG: Record<
   string,
@@ -173,6 +174,8 @@ export default function NotificationsPage() {
           </button>
         )}
       </div>
+
+      <PushSubscriptionControl />
 
       {/* Filter tabs */}
       <div className="flex items-center gap-1 bg-white/[0.03] border border-white/[0.07] rounded-xl p-1 mb-5 overflow-x-auto">

@@ -88,6 +88,7 @@ export interface CloneTrait {
   id: string;
   name: string;
   value: number;
+  confidence?: number;
 }
 
 export interface CloneData {
@@ -110,6 +111,8 @@ export interface CloneData {
   accuracyPercent: number;
   mood: string;
   trainingCount: number;
+  confidenceScore: number;
+  isReady: boolean;
 
   lastActive?: string | null;
 

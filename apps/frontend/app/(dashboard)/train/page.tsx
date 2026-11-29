@@ -122,12 +122,13 @@ export default function TrainPage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
         {[
           { label: "Sessions",          value: clone?.trainingCount ?? 0,              color: "#4f9fff" },
           { label: "Personality",       value: `${Math.round(clone?.personalityProgress ?? 0)}%`, color: "#a78bfa" },
           { label: "Clone Level",       value: `Lv.${clone?.level ?? 1}`,              color: "#22d3ee" },
           { label: "Accuracy",          value: `${clone?.accuracyPercent ?? 0}%`,      color: "#34d399" },
+          { label: "Trait confidence",  value: `${clone?.confidenceScore ?? 0}%`,      color: "#fbbf24" },
         ].map(({ label, value, color }) => (
           <div key={label} className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-center">
             <p className="text-[20px] font-bold" style={{ color }}>{value}</p>
@@ -223,14 +224,16 @@ export default function TrainPage() {
 
               <div className="flex items-center justify-between mt-3">
                 <span className="text-[11px] text-white/25">
-                  {response.length} chars · ⌘↵ to train ·{" "}
-                  {response.length > 200 ? "✨ Excellent length"
-                    : response.length > 100 ? "⚡ Good length"
-                    : "Write more for better Gemini analysis"}
+                  {response.trim().length}/20 minimum characters · ⌘↵ to train ·{" "}
+                  {response.trim().length < 20
+                    ? "Add more detail before training"
+                    : response.length > 200 ? "✨ Excellent length"
+                      : response.length > 100 ? "⚡ Good length"
+                        : "A specific, personal answer trains better"}
                 </span>
                 <button
                   onClick={handleTrain}
-                  disabled={!response.trim() || isTraining}
+                  disabled={response.trim().length < 20 || isTraining}
                   className="flex items-center gap-2 px-5 py-2.5 rounded-[9px] bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] text-[13px] font-semibold text-white shadow-[0_0_20px_rgba(79,159,255,0.3)] hover:-translate-y-0.5 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-y-0 transition-all"
                 >
                   {isTraining ? (
@@ -297,6 +300,27 @@ export default function TrainPage() {
         {/* Right — Clone live state */}
         <div className="space-y-4">
           <div className="rounded-2xl border border-[#4f9fff]/20 bg-gradient-to-br from-[#4f9fff]/[0.05] to-[#a78bfa]/[0.03] p-5">
+            <div className="mb-4 rounded-xl border border-white/[0.08] bg-black/10 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-white/75">Clone readiness</p>
+                <span className={cn(
+                  "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                  clone?.isReady
+                    ? "bg-emerald-400/10 text-emerald-300"
+                    : "bg-amber-400/10 text-amber-300",
+                )}>
+                  {clone?.isReady ? "Ready" : "Still learning"}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-white/40">
+                {clone?.isReady
+                  ? "Your Clone has enough varied training to establish an initial personality profile. More examples can improve it."
+                  : `Add unique, personal answers. Readiness starts after 5 accepted sessions and 60% confidence (${clone?.trainingCount ?? 0}/5 sessions, ${clone?.confidenceScore ?? 0}% confidence).`}
+              </p>
+              <p className="mt-1 text-[10px] text-white/30">
+                Confidence is an estimate based on training volume and response quality, not a measured likeness score.
+              </p>
+            </div>
             <div className="flex items-center gap-3 mb-4">
               <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] flex items-center justify-center text-xl shadow-[0_0_20px_rgba(79,159,255,0.25)]">
                 🐱
@@ -332,7 +356,9 @@ export default function TrainPage() {
                   <div key={trait.id}>
                     <div className="flex justify-between text-[11px] mb-1">
                       <span className="text-white/45">{trait.name}</span>
-                      <span className="font-semibold" style={{ color }}>{trait.value}</span>
+                      <span className="font-semibold" style={{ color }}>
+                        {trait.value} · {trait.confidence ?? clone?.confidenceScore ?? 0}% confidence
+                      </span>
                     </div>
                     <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
                       <div
@@ -357,7 +383,7 @@ export default function TrainPage() {
             <div>
               <p className="text-[12px] font-semibold text-white">Powered by Gemini AI</p>
               <p className="text-[11px] text-white/35">
-                Every response is analyzed by Google Gemini 1.5 Flash
+                Every response is analyzed by Google Gemini
               </p>
             </div>
           </div>

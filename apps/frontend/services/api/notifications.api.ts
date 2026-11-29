@@ -26,6 +26,32 @@ export interface Notification {
   createdAt: string;
 }
 
+export interface BrowserPushSubscription {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+}
+
+export async function savePushSubscription(
+  subscription: BrowserPushSubscription,
+): Promise<{ success: boolean }> {
+  return apiClient.post<{ success: boolean }>(
+    "/notifications/push-subscriptions",
+    subscription,
+  );
+}
+
+export async function removePushSubscription(
+  endpoint: string,
+): Promise<{ success: boolean }> {
+  return apiClient.delete<{ success: boolean }>(
+    "/notifications/push-subscriptions",
+    { endpoint },
+  );
+}
+
 export async function getNotifications(
   unreadOnly = false,
 ): Promise<{

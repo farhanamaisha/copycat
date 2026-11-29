@@ -30,28 +30,38 @@ model User {
   sessions            Session[]
 
   // Social relations
-  clone          Clone?
-  posts          Post[]
-  comments       Comment[]
-  reactions      Reaction[]
-  followers      Follow[]        @relation("following")
-  following      Follow[]        @relation("follower")
-  clowderMembers ClowderMember[]
+  clone           Clone?
+  posts           Post[]
+  comments        Comment[]
+  reactions       Reaction[]
+  followers       Follow[]        @relation("following")
+  following       Follow[]        @relation("follower")
+  clowderMembers  ClowderMember[]
+  createdClowders Clowder[]       @relation("clowder_creator")
 
   // Messages
-  sentMessages     Message[] @relation("sender")
-  receivedMessages Message[] @relation("receiver")
+  sentMessages           Message[]            @relation("sender")
+  receivedMessages       Message[]            @relation("receiver")
+  directConversationsAsA DirectConversation[] @relation("direct_user_a")
+  directConversationsAsB DirectConversation[] @relation("direct_user_b")
 
   // Training data
   trainingSessions TrainingSession[]
 
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
-  chatConversations     ChatConversation[]
-  sentNotifications     Notification[]     @relation("notification_actor")
-  receivedNotifications Notification[]     @relation("notification_receiver")
-  sentConnections       Connection[]       @relation("sentConnections")
-  receivedConnections   Connection[]       @relation("receivedConnections")
+  createdAt                DateTime                      @default(now())
+  updatedAt                DateTime                      @updatedAt
+  chatConversations        ChatConversation[]
+  sentNotifications        Notification[]                @relation("notification_actor")
+  receivedNotifications    Notification[]                @relation("notification_receiver")
+  sentConnections          Connection[]                  @relation("sentConnections")
+  receivedConnections      Connection[]                  @relation("receivedConnections")
+  pushSubscriptions        PushSubscription[]
+  createdClowderChallenges DailyClowderChallenge[]       @relation("challenge_creator")
+  challengeSubmissions     ChallengeSubmission[]
+  challengeCloneDrafts     ChallengeCloneDraft[]
+  challengeHelpfulVotes    ChallengeHelpfulVote[]
+  challengeReactions       ChallengeSubmissionReaction[]
+  clowderXpTransactions    ClowderXpTransaction[]
 }
 
 model Clone {
@@ -108,8 +118,8 @@ model Post {
   repostsCount  Int     @default(0)
   commentsCount Int     @default(0)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   notifications Notification[] @relation("notification_post")
 }
 
@@ -125,8 +135,8 @@ model Comment {
 
   reactions Reaction[] @relation("comment_reactions")
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
   notifications Notification[] @relation("notification_comment")
 }
 
@@ -172,10 +182,23 @@ model Clowder {
   description String?
   avatarUrl   String?
 
-  members ClowderMember[]
+  creator   User?   @relation("clowder_creator", fields: [creatorId], references: [id], onDelete: SetNull)
+  creatorId String?
+
+  members         ClowderMember[]
+  dailyChallenges DailyClowderChallenge[]
+  xpTransactions  ClowderXpTransaction[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([creatorId])
+}
+
+enum ClowderMemberRole {
+  ADMIN
+  MODERATOR
+  MEMBER
 }
 
 model ClowderMember {
@@ -187,13 +210,17 @@ model ClowderMember {
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId String
 
-  joinedAt DateTime @default(now())
+  role     ClowderMemberRole @default(MEMBER)
+  joinedAt DateTime          @default(now())
 
   @@unique([clowderId, userId])
 }
 
 model Message {
   id String @id @default(cuid())
+
+  conversation   DirectConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversationId String
 
   sender   User   @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
   senderId String
@@ -206,6 +233,26 @@ model Message {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([conversationId, createdAt])
+}
+
+model DirectConversation {
+  id      String @id @default(cuid())
+  pairKey String @unique
+
+  userA   User   @relation("direct_user_a", fields: [userAId], references: [id], onDelete: Cascade)
+  userAId String
+  userB   User   @relation("direct_user_b", fields: [userBId], references: [id], onDelete: Cascade)
+  userBId String
+
+  messages Message[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userAId])
+  @@index([userBId])
 }
 
 model TrainingSession {
@@ -362,7 +409,7 @@ model Notification {
   title   String
   message String
 
-  post   Post? @relation("notification_post", fields: [postId], references: [id], onDelete: Cascade)
+  post   Post?   @relation("notification_post", fields: [postId], references: [id], onDelete: Cascade)
   postId String?
 
   comment   Comment? @relation("notification_comment", fields: [commentId], references: [id], onDelete: Cascade)
@@ -371,12 +418,26 @@ model Notification {
   isRead Boolean @default(false)
 
   referenceId String?
+  dedupeKey   String? @unique
 
   createdAt DateTime @default(now())
 
   @@index([userId, isRead, createdAt])
   @@index([postId])
   @@index([commentId])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }
 
 enum NotificationType {
@@ -387,6 +448,128 @@ enum NotificationType {
   CLONE_UPDATE
   TRAINING_COMPLETE
   SYSTEM
+}
+
+enum ChallengeCategory {
+  CREATIVE
+  BRAIN_TEASER
+  OPINION
+  HELPING
+  TRIVIA
+  CLONE_CHALLENGE
+}
+
+enum ChallengeContentSource {
+  SYSTEM
+  MEMBER
+}
+
+enum ChallengeSubmissionSource {
+  HUMAN
+  CLONE
+}
+
+model DailyClowderChallenge {
+  id        String  @id @default(cuid())
+  clowder   Clowder @relation(fields: [clowderId], references: [id], onDelete: Cascade)
+  clowderId String
+  creator   User?   @relation("challenge_creator", fields: [creatorId], references: [id], onDelete: SetNull)
+  creatorId String?
+
+  title         String
+  description   String
+  category      ChallengeCategory
+  requiredWords String[]               @default([])
+  xpReward      Int                    @default(20)
+  source        ChallengeContentSource @default(SYSTEM)
+  challengeDate DateTime               @db.Date
+  expiresAt     DateTime
+  createdAt     DateTime               @default(now())
+
+  submissions ChallengeSubmission[]
+  cloneDrafts ChallengeCloneDraft[]
+
+  @@unique([clowderId, challengeDate])
+  @@index([expiresAt])
+}
+
+model ChallengeSubmission {
+  id          String                @id @default(cuid())
+  challenge   DailyClowderChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  challengeId String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+
+  content   String
+  source    ChallengeSubmissionSource @default(HUMAN)
+  xpAwarded Int                       @default(0)
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+
+  helpfulVotes ChallengeHelpfulVote[]
+  reactions    ChallengeSubmissionReaction[]
+
+  @@unique([challengeId, userId])
+  @@index([challengeId, createdAt])
+  @@index([userId, createdAt])
+}
+
+model ChallengeCloneDraft {
+  id          String                @id @default(cuid())
+  challenge   DailyClowderChallenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  challengeId String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String
+
+  content   String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([challengeId, userId, expiresAt])
+}
+
+model ChallengeHelpfulVote {
+  id           String              @id @default(cuid())
+  submission   ChallengeSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  createdAt    DateTime            @default(now())
+
+  @@unique([submissionId, userId])
+  @@index([userId, createdAt])
+}
+
+model ChallengeSubmissionReaction {
+  id           String              @id @default(cuid())
+  submission   ChallengeSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  submissionId String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId       String
+  type         String
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([submissionId, userId])
+  @@index([submissionId])
+}
+
+model ClowderXpTransaction {
+  id        String  @id @default(cuid())
+  clowder   Clowder @relation(fields: [clowderId], references: [id], onDelete: Cascade)
+  clowderId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+
+  amount       Int
+  activityType String
+  reason       String
+  sourceKey    String   @unique
+  createdAt    DateTime @default(now())
+
+  @@index([clowderId, userId, createdAt])
+  @@index([userId, createdAt])
 }
 
 model Connection {

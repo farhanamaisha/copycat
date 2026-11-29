@@ -1,0 +1,1950 @@
+===== COPY CAT PROFILE IMPLEMENTATION FILES =====
+
+========== apps/frontend/services/api/user.api.ts ==========
+// apps/frontend/services/api/user.api.ts
+import { apiClient } from "./client";
+import type { User } from "@/types";
+
+export async function getCurrentUser(): Promise<User> {
+  return apiClient.get<User>("/users/me");
+}
+
+export async function updateProfile(data: {
+  displayName?: string;
+   username?: string;
+  bio?: string;
+  avatarUrl?: string;
+}): Promise<User> {
+  return apiClient.patch<User>("/users/me", data);
+}
+
+export async function getUserByUsername(username: string): Promise<User> {
+  return apiClient.get<User>(`/users/${username}`);
+}
+
+export async function followUser(userId: string): Promise<{ message: string }> {
+  return apiClient.post<{ message: string }>(`/users/${userId}/follow`, {});
+}
+
+export async function unfollowUser(userId: string): Promise<{ message: string }> {
+  return apiClient.delete<{ message: string }>(`/users/${userId}/follow`);
+}
+
+export async function getSuggestedUsers(): Promise<User[]> {
+  return apiClient.get<User[]>("/users/suggested");
+}
+
+export async function getFollowers(userId: string): Promise<User[]> {
+  return apiClient.get<User[]>(`/users/${userId}/followers`);
+}
+
+export async function getFollowing(userId: string): Promise<User[]> {
+  return apiClient.get<User[]>(`/users/${userId}/following`);
+}
+
+========== apps/frontend/services/api/social.api.ts ==========
+// apps/frontend/services/api/social.api.ts
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+if (!BASE_URL) throw new Error('NEXT_PUBLIC_API_URL is not set.');
+
+function getToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem('accessToken');
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+
+  const text = await response.text();
+  let json: T;
+  try { json = JSON.parse(text); }
+  catch { throw new Error(`Server error ${response.status}: ${text.slice(0, 150)}`); }
+
+  if (!response.ok) {
+    const err = json as { message?: string };
+    throw new Error(err.message ?? `Request failed with status ${response.status}`);
+  }
+  return json;
+}
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+export interface SearchedUser {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  isVerified: boolean;
+  isPremium: boolean;
+  followersCount: number;
+  followingCount: number;
+  isFollowedByMe: boolean;
+  clone: { name: string; level: number; mood: string } | null;
+  connectionStatus: {
+    status: 'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED';
+    connectionId: string | null;
+    isSender: boolean;
+  };
+}
+
+export interface Connection {
+  id: string;
+  connectedAt: string;
+  user: {
+    id: string;
+    username: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+    isVerified: boolean;
+  };
+}
+
+export interface PendingRequest {
+  id: string;
+  createdAt: string;
+  user: {
+    id: string;
+    username: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+    isVerified: boolean;
+    clone: { name: string; level: number } | null;
+  };
+}
+
+// ─── Search ───────────────────────────────────────────────────────────────────
+
+export async function searchUsers(query: string): Promise<{ success: boolean; data: SearchedUser[] }> {
+  return request(`/social/search?q=${encodeURIComponent(query)}`);
+}
+
+export async function getSuggestedUsers(): Promise<{ success: boolean; data: SearchedUser[] }> {
+  return request('/social/suggested');
+}
+
+// ─── Follow ───────────────────────────────────────────────────────────────────
+
+export async function followUser(userId: string): Promise<{ success: boolean; data: { following: boolean } }> {
+  return request(`/social/follow/${userId}`, { method: 'POST' });
+}
+
+export async function unfollowUser(userId: string): Promise<{ success: boolean; data: { following: boolean } }> {
+  return request(`/social/follow/${userId}`, { method: 'DELETE' });
+}
+export async function getFollowStatus(
+  userId: string
+): Promise<{
+  success: boolean;
+  data: {
+    isFollowing: boolean;
+    isFollowedBy: boolean;
+    isMutual: boolean;
+  };
+}> {
+  return request(`/social/follow/status/${userId}`);
+}
+export async function getFollowers(userId: string): Promise<{ success: boolean; data: SearchedUser[] }> {
+  return request(`/social/followers/${userId}`);
+}
+
+export async function getFollowing(userId: string): Promise<{ success: boolean; data: SearchedUser[] }> {
+  return request(`/social/following/${userId}`);
+}
+
+// ─── Connections ──────────────────────────────────────────────────────────────
+export async function getConnectionStatus(
+  userId: string,
+): Promise<{
+  success: boolean;
+  data: {
+    status: 'NONE' | 'PENDING' | 'ACCEPTED' | 'REJECTED';
+    connectionId: string | null;
+    isSender: boolean;
+  };
+}> {
+  return request(`/social/connections/status/${userId}`);
+}
+export async function sendConnection(userId: string): Promise<{ success: boolean; data: { message: string } }> {
+  return request(`/social/connections/send/${userId}`, { method: 'POST' });
+}
+
+export async function respondToConnection(
+  connectionId: string,
+  status: 'ACCEPTED' | 'REJECTED',
+): Promise<{ success: boolean; data: { message: string } }> {
+  return request(`/social/connections/${connectionId}/respond`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function getConnections(): Promise<{ success: boolean; data: Connection[] }> {
+  return request('/social/connections');
+}
+
+export async function getPendingRequests(): Promise<{ success: boolean; data: { received: PendingRequest[]; sent: PendingRequest[] } }> {
+  return request('/social/connections/pending');
+}
+
+export async function removeConnection(connectionId: string): Promise<{ success: boolean; data: { message: string } }> {
+  return request(`/social/connections/${connectionId}`, { method: 'DELETE' });
+}
+
+========== NOT FOUND: apps/frontend/services/api/api-client.ts ==========
+
+========== apps/frontend/types/index.ts ==========
+// apps/frontend/types/index.ts
+
+// ─────────────────────────────────────────────────────────────
+// User
+// ─────────────────────────────────────────────────────────────
+
+export interface User {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+
+  avatarUrl: string | null;
+  bio: string | null;
+
+  followersCount: number;
+  followingCount: number;
+  clowdersCount: number;
+
+  createdAt: string;
+
+  isVerified: boolean;
+  isPremium: boolean;
+
+  clone?: {
+    id?: string;
+    name: string;
+    level: number;
+    mood?: string;
+  } | null;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Clone
+// ─────────────────────────────────────────────────────────────
+
+export interface Clone {
+  id: string;
+  userId: string;
+
+  name: string;
+
+  avatarUrl: string | null;
+
+  // Saved avatar appearance/configuration as JSON string
+  avatarConfig: string | null;
+
+  personalityProgress: number; // 0–100
+  intelligenceScore: number;   // 0–100
+
+  level: number;
+  accuracyPercent: number;
+
+  mood: CloneMood;
+
+  isOnline: boolean;
+  trainingCount: number;
+
+  lastActive: string;
+
+  traits: CloneTrait[];
+
+  recentActivity: CloneActivity[];
+}
+
+// ─────────────────────────────────────────────────────────────
+// Clone Mood
+// ─────────────────────────────────────────────────────────────
+
+export type CloneMood =
+  | "curious"
+  | "playful"
+  | "focused"
+  | "chill"
+  | "energetic"
+  | "sleepy";
+
+// ─────────────────────────────────────────────────────────────
+// Clone Trait
+// ─────────────────────────────────────────────────────────────
+
+export interface CloneTrait {
+  id: string;
+  name: string;
+  value: number; // 0–100
+}
+
+// ─────────────────────────────────────────────────────────────
+// Clone Activity
+// ─────────────────────────────────────────────────────────────
+
+export interface CloneActivity {
+  id: string;
+
+  type:
+    | "learned"
+    | "interacted"
+    | "trained"
+    | "thought";
+
+  description: string;
+  timestamp: string;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Post
+// ─────────────────────────────────────────────────────────────
+
+export interface Post {
+  id: string;
+
+  type: PostType;
+
+  author: User;
+
+  clone?: Clone;
+
+  content: string;
+
+  imageUrls?: string[];
+
+  likesCount: number;
+  commentsCount: number;
+  repostsCount: number;
+
+  isLiked: boolean;
+  isReposted: boolean;
+  isBookmarked: boolean;
+
+  clowder?: Clowder;
+
+  tags?: string[];
+
+  createdAt: string;
+
+  aiGenerated?: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Post Type
+// ─────────────────────────────────────────────────────────────
+
+export type PostType =
+  | "user_post"
+  | "clone_post"
+  | "clone_interaction"
+  | "training_achievement"
+  | "clowder_activity"
+  | "ai_recommendation"
+  | "system_event";
+
+// ─────────────────────────────────────────────────────────────
+// Clowder
+// ─────────────────────────────────────────────────────────────
+
+export interface Clowder {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  avatarUrl: string | null;
+  membersCount: number;
+  isJoined: boolean;
+  createdAt: string;
+}
+// ─────────────────────────────────────────────────────────────
+// Notification
+// ─────────────────────────────────────────────────────────────
+
+export interface Notification {
+  id: string;
+
+  type: NotificationType;
+
+  title: string;
+  message: string;
+
+  isRead: boolean;
+
+  actor?: User;
+
+  createdAt: string;
+
+  link?: string;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Notification Type
+// ─────────────────────────────────────────────────────────────
+
+export type NotificationType =
+  | "like"
+  | "comment"
+  | "follow"
+  | "clone_message"
+  | "training_complete"
+  | "clowder_invite"
+  | "mention"
+  | "system";
+
+// ─────────────────────────────────────────────────────────────
+// Message
+// ─────────────────────────────────────────────────────────────
+
+export interface Message {
+  id: string;
+
+  senderId: string;
+
+  content: string;
+
+  createdAt: string;
+
+  isRead: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Conversation
+// ─────────────────────────────────────────────────────────────
+
+export interface Conversation {
+  id: string;
+
+  participant: User;
+
+  lastMessage: Message | null;
+
+  unreadCount: number;
+
+  updatedAt: string;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Paginated Response
+// ─────────────────────────────────────────────────────────────
+
+export interface PaginatedResponse<T> {
+  data: T[];
+
+  total: number;
+  page: number;
+  limit: number;
+
+  hasMore: boolean;
+}
+
+// ─────────────────────────────────────────────────────────────
+// API Response
+// ─────────────────────────────────────────────────────────────
+
+export interface ApiResponse<T> {
+  success: boolean;
+
+  data: T;
+
+  message?: string;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Feed Filters
+// ─────────────────────────────────────────────────────────────
+
+export interface FeedFilters {
+  type:
+    | "all"
+    | "posts"
+    | "clones"
+    | "clowders"
+    | "achievements";
+
+  sortBy:
+    | "latest"
+    | "popular"
+    | "recommended";
+}
+
+// ─────────────────────────────────────────────────────────────
+// Dashboard Stats
+// ─────────────────────────────────────────────────────────────
+
+export interface DashboardStats {
+  newFollowers: number;
+
+  totalLikes: number;
+
+  cloneInteractions: number;
+
+  trainingSessionsThisWeek: number;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Sidebar Item
+// ─────────────────────────────────────────────────────────────
+
+export type SidebarItem = {
+  id: string;
+
+  label: string;
+
+  href: string;
+
+  icon: string;
+
+  badge?: number;
+
+  isActive?: boolean;
+};
+
+========== apps/backend/src/users/users.controller.ts ==========
+
+import {
+  Controller,
+  Get,
+  Patch,
+  Req,
+  Param,
+  Body,
+  UseGuards,
+} from '@nestjs/common';
+
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { UsersService } from './users.service';
+
+type RequestWithUser = {
+  user: {
+    userId: string;
+  };
+};
+
+@Controller('users')
+export class UsersController {
+  constructor(private usersService: UsersService) {}
+
+  @Get('me')
+  @UseGuards(JwtAuthGuard)
+  getMe(@Req() req: RequestWithUser) {
+    return this.usersService.findById(req.user.userId);
+  }
+
+  @Get('suggested')
+  @UseGuards(JwtAuthGuard)
+  getSuggested(@Req() req: RequestWithUser) {
+    return this.usersService.getSuggestedUsers(req.user.userId);
+  }
+
+  @Get(':username')
+  getByUsername(@Param('username') username: string) {
+    return this.usersService.findByUsername(username);
+  }
+
+  @Get(':userId/followers')
+  getFollowers(@Param('userId') userId: string) {
+    return this.usersService.getFollowers(userId);
+  }
+
+  @Get(':userId/following')
+  getFollowing(@Param('userId') userId: string) {
+    return this.usersService.getFollowing(userId);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  updateProfile(
+    @Req() req: RequestWithUser,
+    @Body()
+    data: {
+      displayName?: string;
+      bio?: string;
+      avatarUrl?: string;
+      username?: string;
+    },
+  ) {
+    return this.usersService.updateProfile(req.user.userId, data);
+  }
+}
+
+========== apps/backend/src/users/users.service.ts ==========
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class UsersService {
+  constructor(private prisma: PrismaService) {}
+
+  async findById(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      include: {
+        followers: true,
+        following: true,
+        clowderMembers: true,
+      },
+    });
+
+    if (!user) {
+      return null;
+    }
+
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl || null,
+      bio: user.bio || null,
+      followersCount: user.followers.length,
+      followingCount: user.following.length,
+      clowdersCount: user.clowderMembers.length,
+      createdAt: user.createdAt,
+      isVerified: user.isVerified,
+      isPremium: user.isPremium,
+    };
+  }
+
+
+async findByUsername(username: string) {
+  const user = await this.prisma.user.findUnique({
+    where: { username },
+    include: {
+      followers: true,
+      following: true,
+      clowderMembers: true,
+      clone: true,
+    },
+  });
+
+  if (!user) {
+    throw new NotFoundException(`User @${username} not found`);
+  }
+
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName || user.username,
+    email: user.email,
+    avatarUrl: user.avatarUrl || null,
+    bio: user.bio || null,
+    followersCount: user.followers.length,
+    followingCount: user.following.length,
+    clowdersCount: user.clowderMembers.length,
+    createdAt: user.createdAt,
+    isVerified: user.isVerified,
+    isPremium: user.isPremium,
+    clone: user.clone
+      ? {
+          id: user.clone.id,
+          name: user.clone.name,
+          level: user.clone.level,
+          mood: user.clone.mood,
+        }
+      : null,
+  };
+}
+
+
+  async updateProfile(
+    userId: string,
+    data: {
+      displayName?: string;
+      bio?: string;
+      avatarUrl?: string;
+    },
+  ) {
+    const user = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        displayName: data.displayName,
+        bio: data.bio,
+        avatarUrl: data.avatarUrl,
+      },
+      include: {
+        followers: true,
+        following: true,
+        clowderMembers: true,
+      },
+    });
+
+    return {
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl || null,
+      bio: user.bio || null,
+      followersCount: user.followers.length,
+      followingCount: user.following.length,
+      clowdersCount: user.clowderMembers.length,
+      createdAt: user.createdAt,
+      isVerified: user.isVerified,
+      isPremium: user.isPremium,
+    };
+  }
+
+  async getSuggestedUsers(userId: string, limit = 5) {
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: { not: userId },
+        following: {
+          none: { followerId: userId },
+        },
+      },
+      include: {
+        followers: true,
+        following: true,
+        clowderMembers: true,
+      },
+      take: limit,
+    });
+
+    return users.map((user) => ({
+      id: user.id,
+      username: user.username,
+      displayName: user.displayName || user.username,
+      email: user.email,
+      avatarUrl: user.avatarUrl || null,
+      bio: user.bio || null,
+      followersCount: user.followers.length,
+      followingCount: user.following.length,
+      clowdersCount: user.clowderMembers.length,
+      createdAt: user.createdAt,
+      isVerified: user.isVerified,
+      isPremium: user.isPremium,
+    }));
+  }
+
+  async getFollowers(userId: string) {
+    const follows = await this.prisma.follow.findMany({
+      where: { followingId: userId },
+      include: {
+        follower: {
+          include: {
+            followers: true,
+            following: true,
+            clowderMembers: true,
+          },
+        },
+      },
+    });
+
+    return follows.map((follow) => {
+      const user = follow.follower;
+      return {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        email: user.email,
+        avatarUrl: user.avatarUrl || null,
+        bio: user.bio || null,
+        followersCount: user.followers.length,
+        followingCount: user.following.length,
+        clowdersCount: user.clowderMembers.length,
+        createdAt: user.createdAt,
+        isVerified: user.isVerified,
+        isPremium: user.isPremium,
+      };
+    });
+  }
+
+  async getFollowing(userId: string) {
+    const follows = await this.prisma.follow.findMany({
+      where: { followerId: userId },
+      include: {
+        following: {
+          include: {
+            followers: true,
+            following: true,
+            clowderMembers: true,
+          },
+        },
+      },
+    });
+
+    return follows.map((follow) => {
+      const user = follow.following;
+      return {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        email: user.email,
+        avatarUrl: user.avatarUrl || null,
+        bio: user.bio || null,
+        followersCount: user.followers.length,
+        followingCount: user.following.length,
+        clowdersCount: user.clowderMembers.length,
+        createdAt: user.createdAt,
+        isVerified: user.isVerified,
+        isPremium: user.isPremium,
+      };
+    });
+  }
+}
+
+========== apps/backend/src/users/users.module.ts ==========
+import { Module } from '@nestjs/common';
+
+import { UsersController } from './users.controller';
+import { UsersService } from './users.service';
+
+import { PrismaService } from '../prisma/prisma.service';
+
+@Module({
+  controllers: [UsersController],
+
+  providers: [UsersService, PrismaService],
+
+  exports: [UsersService],
+})
+export class UsersModule {}
+
+========== apps/backend/src/social/social.controller.ts ==========
+// apps/backend/src/social/social.controller.ts
+import {
+  Controller,
+  Get,
+  Post,
+  Delete,
+  Patch,
+  Param,
+  Query,
+  Body,
+  Request,
+  UseGuards,
+} from '@nestjs/common';
+import { SocialService } from './social.service';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RespondConnectionDto } from './dto/social.dto';
+
+@Controller('social')
+@UseGuards(JwtAuthGuard)
+export class SocialController {
+  constructor(private readonly socialService: SocialService) {}
+
+  // ─── Search ───────────────────────────────────────────────────────────────
+
+  @Get('search')
+  async searchUsers(
+    @Request() req: { user: { userId: string } },
+    @Query('q') q: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '10',
+  ) {
+    const results = await this.socialService.searchUsers(
+      req.user.userId,
+      q ?? '',
+      Number(page),
+      Number(limit),
+    );
+    return { success: true, data: results };
+  }
+
+  // ─── Suggested Users ──────────────────────────────────────────────────────
+
+  @Get('suggested')
+  async getSuggestedUsers(@Request() req: { user: { userId: string } }) {
+    const users = await this.socialService.getSuggestedUsers(req.user.userId);
+    return { success: true, data: users };
+  }
+
+  // ─── Follow ───────────────────────────────────────────────────────────────
+
+  @Post('follow/:userId')
+  async followUser(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.followUser(req.user.userId, userId);
+    return { success: true, data: result };
+  }
+
+  @Delete('follow/:userId')
+  async unfollowUser(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.unfollowUser(req.user.userId, userId);
+    return { success: true, data: result };
+  }
+
+  @Get('follow/status/:userId')
+  async getFollowStatus(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.getFollowStatus(req.user.userId, userId);
+    return { success: true, data: result };
+  }
+
+  @Get('followers/:userId')
+  async getFollowers(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.getFollowers(userId, req.user.userId);
+    return { success: true, data: result };
+  }
+
+  @Get('following/:userId')
+  async getFollowing(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.getFollowing(userId, req.user.userId);
+    return { success: true, data: result };
+  }
+
+  // ─── Connections ──────────────────────────────────────────────────────────
+  @Get('connections/status/:userId')
+async getConnectionStatus(
+  @Request() req: { user: { userId: string } },
+  @Param('userId') userId: string,
+) {
+  const result = await this.socialService.getConnectionStatus(
+    req.user.userId,
+    userId,
+  );
+
+  return { success: true, data: result };
+}
+  @Post('connections/send/:userId')
+  async sendConnection(
+    @Request() req: { user: { userId: string } },
+    @Param('userId') userId: string,
+  ) {
+    const result = await this.socialService.sendConnection(req.user.userId, userId);
+    return { success: true, data: result };
+  }
+
+  @Patch('connections/:id/respond')
+  async respondToConnection(
+    @Request() req: { user: { userId: string } },
+    @Param('id') id: string,
+    @Body() dto: RespondConnectionDto,
+  ) {
+    const result = await this.socialService.respondToConnection(
+      req.user.userId,
+      id,
+      dto.status,
+    );
+    return { success: true, data: result };
+  }
+
+  @Get('connections')
+  async getConnections(@Request() req: { user: {  userId: string } }) {
+    const result = await this.socialService.getConnections(req.user.userId);
+    return { success: true, data: result };
+  }
+
+  @Get('connections/pending')
+  async getPendingRequests(@Request() req: { user: {  userId: string } }) {
+    const result = await this.socialService.getPendingRequests(req.user.userId);
+    return { success: true, data: result };
+  }
+
+  @Delete('connections/:id')
+  async removeConnection(
+    @Request() req: { user: { userId: string } },
+    @Param('id') id: string,
+  ) {
+    const result = await this.socialService.removeConnection(req.user.userId, id);
+    return { success: true, data: result };
+  }
+}
+
+========== apps/backend/src/social/social.service.ts ==========
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
+
+import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+
+@Injectable()
+export class SocialService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationsService: NotificationsService,
+  ) {}
+
+  // ─── Search ───────────────────────────────────────────────────────────────
+
+  async searchUsers(
+    currentUserId: string,
+    query: string,
+    page = 1,
+    limit = 10,
+  ) {
+    const skip = (page - 1) * limit;
+
+    const users = await this.prisma.user.findMany({
+      where: {
+        AND: [
+          { id: { not: currentUserId } },
+          {
+            OR: [
+              {
+                username: {
+                  contains: query,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                displayName: {
+                  contains: query,
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        avatarUrl: true,
+        bio: true,
+        isVerified: true,
+        isPremium: true,
+        clone: {
+          select: {
+            name: true,
+            level: true,
+            mood: true,
+          },
+        },
+        _count: {
+          select: {
+            followers: true,
+            following: true,
+          },
+        },
+        followers: {
+          where: { followerId: currentUserId },
+          select: { id: true },
+        },
+        sentConnections: {
+          where: { receiverId: currentUserId },
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+        receivedConnections: {
+          where: { senderId: currentUserId },
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+      skip,
+      take: limit,
+      orderBy: {
+        followers: {
+          _count: 'desc',
+        },
+      },
+    });
+
+    return users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      avatarUrl: u.avatarUrl,
+      bio: u.bio,
+      isVerified: u.isVerified,
+      isPremium: u.isPremium,
+      clone: u.clone,
+      followersCount: u._count.followers,
+      followingCount: u._count.following,
+      isFollowedByMe: u.followers.length > 0,
+      connectionStatus: this.resolveConnectionStatus(
+        u.sentConnections,
+        u.receivedConnections,
+      ),
+    }));
+  }
+
+  private resolveConnectionStatus(
+    sent: { id: string; status: string }[],
+    received: { id: string; status: string }[],
+  ): {
+    status: string;
+    connectionId: string | null;
+    isSender: boolean;
+  } {
+    if (sent.length > 0) {
+      return {
+        status: sent[0].status,
+        connectionId: sent[0].id,
+        isSender: false,
+      };
+    }
+
+    if (received.length > 0) {
+      return {
+        status: received[0].status,
+        connectionId: received[0].id,
+        isSender: true,
+      };
+    }
+
+    return {
+      status: 'NONE',
+      connectionId: null,
+      isSender: false,
+    };
+  }
+
+  // ─── Follow ───────────────────────────────────────────────────────────────
+
+  async followUser(followerId: string, targetUserId: string) {
+    if (followerId === targetUserId) {
+      throw new BadRequestException(
+        'You cannot follow yourself.',
+      );
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+      },
+    });
+
+    if (!target) {
+      throw new NotFoundException('User not found.');
+    }
+
+    const existing = await this.prisma.follow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId,
+          followingId: targetUserId,
+        },
+      },
+    });
+
+    if (existing) {
+      throw new BadRequestException(
+        'Already following this user.',
+      );
+    }
+
+    await this.prisma.follow.create({
+      data: {
+        followerId,
+        followingId: targetUserId,
+      },
+    });
+
+    // Notify the person who was followed.
+    await this.notificationsService.createNotification({
+      userId: targetUserId,
+      actorId: followerId,
+      type: 'FOLLOW',
+      title: 'New follower',
+      message: 'Someone started following you.',
+      referenceId: followerId,
+    });
+
+    return {
+      message: 'Successfully followed.',
+      following: true,
+    };
+  }
+
+  async unfollowUser(
+    followerId: string,
+    targetUserId: string,
+  ) {
+    if (followerId === targetUserId) {
+      throw new BadRequestException(
+        'You cannot unfollow yourself.',
+      );
+    }
+
+    const existing = await this.prisma.follow.findUnique({
+      where: {
+        followerId_followingId: {
+          followerId,
+          followingId: targetUserId,
+        },
+      },
+    });
+
+    if (!existing) {
+      throw new BadRequestException(
+        'You are not following this user.',
+      );
+    }
+
+    await this.prisma.follow.delete({
+      where: {
+        followerId_followingId: {
+          followerId,
+          followingId: targetUserId,
+        },
+      },
+    });
+
+    return {
+      message: 'Successfully unfollowed.',
+      following: false,
+    };
+  }
+
+  async getFollowStatus(
+  currentUserId: string,
+  targetUserId: string,
+) {
+  const follows = await this.prisma.follow.findMany({
+    where: {
+      OR: [
+        {
+          followerId: currentUserId,
+          followingId: targetUserId,
+        },
+        {
+          followerId: targetUserId,
+          followingId: currentUserId,
+        },
+      ],
+    },
+    select: {
+      followerId: true,
+      followingId: true,
+    },
+  });
+
+  const isFollowing = follows.some(
+    (follow) =>
+      follow.followerId === currentUserId &&
+      follow.followingId === targetUserId,
+  );
+
+  const isFollowedBy = follows.some(
+    (follow) =>
+      follow.followerId === targetUserId &&
+      follow.followingId === currentUserId,
+  );
+
+  console.log('FOLLOW STATUS:', {
+    currentUserId,
+    targetUserId,
+    follows,
+    isFollowing,
+    isFollowedBy,
+  });
+
+  return {
+    isFollowing,
+    isFollowedBy,
+    isMutual: isFollowing && isFollowedBy,
+  };
+}
+  async getSuggestedUsers(
+    currentUserId: string,
+    limit = 8,
+  ) {
+    const following = await this.prisma.follow.findMany({
+      where: {
+        followerId: currentUserId,
+      },
+      select: {
+        followingId: true,
+      },
+    });
+
+    const followingIds = following.map(
+      (f) => f.followingId,
+    );
+
+    followingIds.push(currentUserId);
+
+    const users = await this.prisma.user.findMany({
+      where: {
+        id: {
+          notIn: followingIds,
+        },
+      },
+      select: {
+        id: true,
+        username: true,
+        displayName: true,
+        avatarUrl: true,
+        bio: true,
+        isVerified: true,
+        isPremium: true,
+
+        clone: {
+          select: {
+            name: true,
+            level: true,
+            mood: true,
+          },
+        },
+
+        _count: {
+          select: {
+            followers: true,
+            following: true,
+          },
+        },
+
+        followers: {
+          where: {
+            followerId: currentUserId,
+          },
+          select: {
+            id: true,
+          },
+        },
+
+        sentConnections: {
+          where: {
+            receiverId: currentUserId,
+          },
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+
+        receivedConnections: {
+          where: {
+            senderId: currentUserId,
+          },
+          select: {
+            id: true,
+            status: true,
+          },
+        },
+      },
+
+      orderBy: {
+        followers: {
+          _count: 'desc',
+        },
+      },
+
+      take: limit,
+    });
+
+    return users.map((u) => ({
+      id: u.id,
+      username: u.username,
+      displayName: u.displayName,
+      avatarUrl: u.avatarUrl,
+      bio: u.bio,
+      isVerified: u.isVerified,
+      isPremium: u.isPremium,
+      clone: u.clone,
+      followersCount: u._count.followers,
+      followingCount: u._count.following,
+      isFollowedByMe: u.followers.length > 0,
+      connectionStatus: this.resolveConnectionStatus(
+        u.sentConnections,
+        u.receivedConnections,
+      ),
+    }));
+  }
+
+  async getFollowers(
+    userId: string,
+    currentUserId: string,
+  ) {
+    const follows = await this.prisma.follow.findMany({
+      where: {
+        followingId: userId,
+      },
+      include: {
+        follower: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            avatarUrl: true,
+            isVerified: true,
+            followers: {
+              where: {
+                followerId: currentUserId,
+              },
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return follows.map((f) => ({
+      ...f.follower,
+      isFollowedByMe:
+        f.follower.followers.length > 0,
+      followers: undefined,
+    }));
+  }
+
+  async getFollowing(
+    userId: string,
+    currentUserId: string,
+  ) {
+    const follows = await this.prisma.follow.findMany({
+      where: {
+        followerId: userId,
+      },
+      include: {
+        following: {
+          select: {
+            id: true,
+            username: true,
+            displayName: true,
+            avatarUrl: true,
+            isVerified: true,
+            followers: {
+              where: {
+                followerId: currentUserId,
+              },
+              select: {
+                id: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return follows.map((f) => ({
+      ...f.following,
+      isFollowedByMe:
+        f.following.followers.length > 0,
+      followers: undefined,
+    }));
+  }
+
+  // ─── Connections ──────────────────────────────────────────────────────────
+  async getConnectionStatus(
+  currentUserId: string,
+  targetUserId: string,
+) {
+  if (currentUserId === targetUserId) {
+    return {
+      status: 'NONE',
+      connectionId: null,
+      isSender: false,
+    };
+  }
+
+  const connection = await this.prisma.connection.findFirst({
+    where: {
+      OR: [
+        {
+          senderId: currentUserId,
+          receiverId: targetUserId,
+        },
+        {
+          senderId: targetUserId,
+          receiverId: currentUserId,
+        },
+      ],
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+    select: {
+      id: true,
+      senderId: true,
+      status: true,
+    },
+  });
+
+  if (!connection) {
+    return {
+      status: 'NONE',
+      connectionId: null,
+      isSender: false,
+    };
+  }
+
+  return {
+    status: connection.status,
+    connectionId: connection.id,
+    isSender: connection.senderId === currentUserId,
+  };
+}
+  async sendConnection(
+    senderId: string,
+    receiverId: string,
+  ) {
+    if (senderId === receiverId) {
+      throw new BadRequestException(
+        'You cannot connect with yourself.',
+      );
+    }
+
+    const receiver =
+      await this.prisma.user.findUnique({
+        where: {
+          id: receiverId,
+        },
+        select: {
+          id: true,
+          username: true,
+          displayName: true,
+          avatarUrl: true,
+        },
+      });
+
+    if (!receiver) {
+      throw new NotFoundException('User not found.');
+    }
+
+    const existing =
+      await this.prisma.connection.findFirst({
+        where: {
+          OR: [
+            {
+              senderId,
+              receiverId,
+            },
+            {
+              senderId: receiverId,
+              receiverId: senderId,
+            },
+          ],
+        },
+      });
+
+    if (existing) {
+      if (existing.status === 'ACCEPTED') {
+        throw new BadRequestException(
+          'Already connected.',
+        );
+      }
+
+      if (existing.status === 'PENDING') {
+        throw new BadRequestException(
+          'Connection request already sent.',
+        );
+      }
+
+      if (existing.status === 'REJECTED') {
+        // Allow re-sending after rejection.
+        await this.prisma.connection.delete({
+          where: {
+            id: existing.id,
+          },
+        });
+      }
+    }
+
+    const connection =
+      await this.prisma.connection.create({
+        data: {
+          senderId,
+          receiverId,
+        },
+        include: {
+          receiver: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      });
+
+    // Notify the receiver about the connection request.
+    await this.notificationsService.createNotification({
+      userId: receiverId,
+      actorId: senderId,
+      type: 'FOLLOW',
+      title: 'New connection request',
+      message: 'Someone sent you a connection request.',
+      referenceId: connection.id,
+    });
+
+    return {
+      message: 'Connection request sent.',
+      connection,
+    };
+  }
+
+  async respondToConnection(
+    currentUserId: string,
+    connectionId: string,
+    status: 'ACCEPTED' | 'REJECTED',
+  ) {
+    const connection =
+      await this.prisma.connection.findUnique({
+        where: {
+          id: connectionId,
+        },
+      });
+
+    if (!connection) {
+      throw new NotFoundException(
+        'Connection request not found.',
+      );
+    }
+
+    if (connection.receiverId !== currentUserId) {
+      throw new ForbiddenException(
+        'You cannot respond to this request.',
+      );
+    }
+
+    if (connection.status !== 'PENDING') {
+      throw new BadRequestException(
+        'This request has already been responded to.',
+      );
+    }
+
+    const updated =
+      await this.prisma.connection.update({
+        where: {
+          id: connectionId,
+        },
+        data: {
+          status,
+        },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      });
+
+    // Auto-follow both users when accepted.
+    if (status === 'ACCEPTED') {
+      await Promise.allSettled([
+        this.prisma.follow.upsert({
+          where: {
+            followerId_followingId: {
+              followerId: connection.senderId,
+              followingId: currentUserId,
+            },
+          },
+          create: {
+            followerId: connection.senderId,
+            followingId: currentUserId,
+          },
+          update: {},
+        }),
+
+        this.prisma.follow.upsert({
+          where: {
+            followerId_followingId: {
+              followerId: currentUserId,
+              followingId: connection.senderId,
+            },
+          },
+          create: {
+            followerId: currentUserId,
+            followingId: connection.senderId,
+          },
+          update: {},
+        }),
+      ]);
+
+      // Notify the person who sent the request
+      // that the connection was accepted.
+      await this.notificationsService.createNotification({
+        userId: connection.senderId,
+        actorId: currentUserId,
+        type: 'FOLLOW',
+        title: 'Connection accepted',
+        message: 'Your connection request was accepted.',
+        referenceId: connection.id,
+      });
+    }
+
+    return {
+      message: `Connection ${status.toLowerCase()}.`,
+      connection: updated,
+    };
+  }
+
+  async getConnections(userId: string) {
+    const connections =
+      await this.prisma.connection.findMany({
+        where: {
+          OR: [
+            {
+              senderId: userId,
+              status: 'ACCEPTED',
+            },
+            {
+              receiverId: userId,
+              status: 'ACCEPTED',
+            },
+          ],
+        },
+        include: {
+          sender: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+              isVerified: true,
+            },
+          },
+          receiver: {
+            select: {
+              id: true,
+              username: true,
+              displayName: true,
+              avatarUrl: true,
+              isVerified: true,
+            },
+          },
+        },
+        orderBy: {
+          updatedAt: 'desc',
+        },
+      });
+
+    return connections.map((c) => ({
+      id: c.id,
+      connectedAt: c.updatedAt,
+      user:
+        c.senderId === userId
+          ? c.receiver
+          : c.sender,
+    }));
+  }
+
+  async getPendingRequests(userId: string) {
+    const [received, sent] =
+      await Promise.all([
+        this.prisma.connection.findMany({
+          where: {
+            receiverId: userId,
+            status: 'PENDING',
+          },
+          include: {
+            sender: {
+              select: {
+                id: true,
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+                isVerified: true,
+                clone: {
+                  select: {
+                    name: true,
+                    level: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        }),
+
+        this.prisma.connection.findMany({
+          where: {
+            senderId: userId,
+            status: 'PENDING',
+          },
+          include: {
+            receiver: {
+              select: {
+                id: true,
+                username: true,
+                displayName: true,
+                avatarUrl: true,
+                isVerified: true,
+                clone: {
+                  select: {
+                    name: true,
+                    level: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: {
+            createdAt: 'desc',
+          },
+        }),
+      ]);
+
+    return {
+      received: received.map((c) => ({
+        id: c.id,
+        user: c.sender,
+        createdAt: c.createdAt,
+      })),
+
+      sent: sent.map((c) => ({
+        id: c.id,
+        user: c.receiver,
+        createdAt: c.createdAt,
+      })),
+    };
+  }
+
+  async removeConnection(
+    currentUserId: string,
+    connectionId: string,
+  ) {
+    const connection =
+      await this.prisma.connection.findUnique({
+        where: {
+          id: connectionId,
+        },
+      });
+
+    if (!connection) {
+      throw new NotFoundException(
+        'Connection not found.',
+      );
+    }
+
+    if (
+      connection.senderId !== currentUserId &&
+      connection.receiverId !== currentUserId
+    ) {
+      throw new ForbiddenException(
+        'Not your connection.',
+      );
+    }
+
+    await this.prisma.connection.delete({
+      where: {
+        id: connectionId,
+      },
+    });
+
+    return {
+      message: 'Connection removed.',
+    };
+  }
+}
+
+========== apps/backend/src/social/social.module.ts ==========
+import { Module } from '@nestjs/common';
+
+import { SocialController } from './social.controller';
+import { SocialService } from './social.service';
+
+import { PrismaModule } from '../prisma/prisma.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+
+@Module({
+  imports: [
+    PrismaModule,
+    NotificationsModule,
+  ],
+  controllers: [SocialController],
+  providers: [SocialService],
+  exports: [SocialService],
+})
+export class SocialModule {}
+
+========== USER TYPE DEFINITIONS ==========
+
+> apps\frontend\types\index.ts:7:export interface User {
+  apps\frontend\types\index.ts:8:  id: string;
+  apps\frontend\types\index.ts:9:  username: string;
+  apps\frontend\types\index.ts:10:  displayName: string;
+  apps\frontend\types\index.ts:11:  email: string;
+  apps\frontend\types\index.ts:12:
+  apps\frontend\types\index.ts:13:  avatarUrl: string | null;
+  apps\frontend\types\index.ts:14:  bio: string | null;
+  apps\frontend\types\index.ts:15:
+  apps\frontend\types\index.ts:16:  followersCount: number;
+  apps\frontend\types\index.ts:17:  followingCount: number;
+  apps\frontend\types\index.ts:18:  clowdersCount: number;
+  apps\frontend\types\index.ts:19:
+  apps\frontend\types\index.ts:20:  createdAt: string;
+  apps\frontend\types\index.ts:21:
+  apps\frontend\types\index.ts:22:  isVerified: boolean;
+  apps\frontend\types\index.ts:23:  isPremium: boolean;
+  apps\frontend\types\index.ts:24:
+  apps\frontend\types\index.ts:25:  clone?: {
+  apps\frontend\types\index.ts:26:    id?: string;
+  apps\frontend\types\index.ts:27:    name: string;
+  apps\frontend\types\index.ts:28:    level: number;
+  apps\frontend\types\index.ts:29:    mood?: string;
+  apps\frontend\types\index.ts:30:  } | null;
+  apps\frontend\types\index.ts:31:}
+  apps\frontend\types\index.ts:32:
+  apps\frontend\types\index.ts:33:// -------------------------------------------------------------
+  apps\frontend\types\index.ts:34:// Clone
+  apps\frontend\types\index.ts:35:// -------------------------------------------------------------
+  apps\frontend\types\index.ts:36:
+  apps\frontend\types\index.ts:37:export interface Clone {
+  apps\frontend\types\index.ts:38:  id: string;
+  apps\frontend\types\index.ts:39:  userId: string;
+  apps\frontend\types\index.ts:40:
+  apps\frontend\types\index.ts:41:  name: string;
+  apps\frontend\types\index.ts:42:
+  apps\frontend\types\index.ts:43:  avatarUrl: string | null;
+  apps\frontend\types\index.ts:44:
+  apps\frontend\types\index.ts:45:  // Saved avatar appearance/configuration as JSON string
+  apps\frontend\types\index.ts:46:  avatarConfig: string | null;
+  apps\frontend\types\index.ts:47:
+  apps\frontend\types\index.ts:48:  personalityProgress: number; // 0�100
+  apps\frontend\types\index.ts:49:  intelligenceScore: number;   // 0�100
+  apps\frontend\types\index.ts:50:
+  apps\frontend\types\index.ts:51:  level: number;
+  apps\frontend\types\index.ts:52:  accuracyPercent: number;
+  apps\frontend\types\index.ts:53:
+  apps\frontend\types\index.ts:54:  mood: CloneMood;
+  apps\frontend\types\index.ts:55:
+  apps\frontend\types\index.ts:56:  isOnline: boolean;
+  apps\frontend\types\index.ts:57:  trainingCount: number;
+  apps\frontend\types\index.ts:58:
+  apps\frontend\types\index.ts:59:  lastActive: string;
+  apps\frontend\types\index.ts:60:
+  apps\frontend\types\index.ts:61:  traits: CloneTrait[];
+  apps\frontend\types\index.ts:62:
+  apps\frontend\types\index.ts:63:  recentActivity: CloneActivity[];
+  apps\frontend\types\index.ts:64:}
+  apps\frontend\types\index.ts:65:
+  apps\frontend\types\index.ts:66:// -------------------------------------------------------------
+  apps\frontend\types\index.ts:67:// Clone Mood
+
+
+
