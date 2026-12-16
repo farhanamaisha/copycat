@@ -1,5 +1,7 @@
 // apps/frontend/services/api/training.api.ts
 
+import { extractApiErrorMessage } from "./client";
+
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 if (!BASE_URL) {
@@ -41,27 +43,13 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const err = json as {
-      message?: string | string[] | Record<string, unknown>;
-      error?: string;
-    };
+    const message =
+      extractApiErrorMessage(json) ??
+      `Request failed with status ${response.status}`;
 
-    console.error("❌ TRAINING API ERROR:", {
-      status: response.status,
-      response: json,
-    });
-
-    let message = `Request failed with status ${response.status}`;
-
-    if (typeof err.message === "string") {
-      message = err.message;
-    } else if (Array.isArray(err.message)) {
-      message = err.message.join(", ");
-    } else if (err.message) {
-      message = JSON.stringify(err.message);
-    } else if (err.error) {
-      message = err.error;
-    }
+    console.error(
+      `Training API request failed (${response.status}): ${message}`,
+    );
 
     throw new Error(message);
   }

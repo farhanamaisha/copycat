@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "copycat-static-v2";
+const CACHE_NAME = "copycat-static-v3";
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -7,7 +7,6 @@ self.addEventListener("install", (event) => {
     caches.open(CACHE_NAME).then((cache) =>
       cache.addAll([
         OFFLINE_URL,
-        "/copycat-icon.svg",
         "/copycat-icon-192.png",
         "/copycat-icon-512.png",
       ])
@@ -101,7 +100,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title || "Copy Cat", {
       body: payload.body || "You have a new notification.",
-      icon: "/copycat-icon.svg",
+      icon: "/copycat-icon-192.png",
       data: { url: payload.url || "/notifications" },
     }),
   );

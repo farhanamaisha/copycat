@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/common/Avatar";
 import { Icons } from "@/components/common/Icons";
@@ -90,9 +91,14 @@ export function Sidebar() {
     <aside className="fixed left-0 top-0 h-screen w-64 flex flex-col border-r border-white/[0.06] bg-[#080811]/95 backdrop-blur-xl z-40">
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.06]">
-        <div className="w-8 h-8 rounded-[9px] bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-base shadow-[0_0_14px_rgba(79,159,255,0.4)]">
-          🐱
-        </div>
+        <Image
+          src="/copycat-mark.webp"
+          alt=""
+          aria-hidden="true"
+          width={700}
+          height={400}
+          className="h-[30px] w-[52px] shrink-0 rounded-[7px] object-cover"
+        />
         <span className="text-[15px] font-bold tracking-tight text-white">
           Copy Cat
         </span>

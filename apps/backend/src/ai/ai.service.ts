@@ -254,7 +254,44 @@ personal data, credentials, or claim to be the human. The member will review and
 
     const messageWords = new Set(normalizeWords(content));
 
-    const relevantMemories = clone.memories
+    const trainingSessions = await this.prisma.trainingSession.findMany({
+      where: { userId: cloneOwnerId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: { prompt: true, response: true, analysis: true },
+    });
+
+    const memoryCandidates: Array<{
+      memory: string;
+      importance?: number;
+    }> = [
+      ...clone.memories.map((memory) => ({
+        memory: memory.memory,
+        importance: memory.importance,
+      })),
+      ...trainingSessions
+        .filter(
+          (session) =>
+            !clone.memories.some((memory) =>
+              memory.memory
+                .toLowerCase()
+                .includes(session.response.toLowerCase()),
+            ),
+        )
+        .map((session) => ({
+          memory: [
+            `Training prompt: ${session.prompt}`,
+            `Training response: ${session.response}`,
+            session.analysis
+              ? `Gemini analysis: ${session.analysis}`
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        })),
+    ];
+
+    const relevantMemories = memoryCandidates
       .map((memory) => {
         const memoryWords = normalizeWords(memory.memory);
         const overlap = memoryWords.filter((word) =>
@@ -271,8 +308,9 @@ personal data, credentials, or claim to be the human. The member will review and
           return b.relevance - a.relevance;
         }
 
-        return b.importance - a.importance;
+        return (b.importance ?? 0) - (a.importance ?? 0);
       })
+      .filter((memory) => memory.relevance > 0)
       .slice(0, 8);
 
     const memoryContext =
@@ -280,7 +318,11 @@ personal data, credentials, or claim to be the human. The member will review and
         ? relevantMemories
             .map(
               (memory) =>
-                `- ${memory.memory} (importance: ${memory.importance}/10)`,
+                `- ${memory.memory}${
+                  memory.importance === undefined
+                    ? ''
+                    : ` (importance: ${memory.importance}/10)`
+                }`,
             )
             .join('\n')
         : 'No relevant personal memories were found.';

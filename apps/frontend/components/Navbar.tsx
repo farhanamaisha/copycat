@@ -1,12 +1,18 @@
 import Link from "next/link";
+import Image from "next/image";
 
 export function Navbar() {
   return (
     <nav className="sticky top-0 z-50 flex items-center justify-between px-6 md:px-10 py-5 border-b border-white/[0.08] backdrop-blur-xl bg-[#050508]/60">
       <Link href="/" className="flex items-center gap-2.5 text-xl font-bold tracking-tight">
-        <div className="w-[34px] h-[34px] rounded-[10px] bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] flex items-center justify-center text-lg shadow-[0_0_16px_rgba(79,159,255,0.4)]">
-          🐱
-        </div>
+        <Image
+          src="/copycat-mark.webp"
+          alt=""
+          aria-hidden="true"
+          width={700}
+          height={400}
+          className="h-[30px] w-[52px] rounded-[7px] object-cover"
+        />
         Copy Cat
       </Link>
 

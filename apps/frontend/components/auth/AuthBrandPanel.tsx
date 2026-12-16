@@ -1,4 +1,4 @@
-import { CatSVG } from "../ui/Shared";
+import Image from "next/image";
 
 export function AuthBrandPanel() {
   return (
@@ -11,21 +11,14 @@ export function AuthBrandPanel() {
       </div>
 
       <div className="relative z-10 flex flex-col items-center text-center max-w-sm">
-        <div className="relative mb-10 h-[140px] w-[140px]">
-          <div className="absolute -inset-3 rounded-full bg-gradient-to-br from-[#4f9fff] via-[#a78bfa] to-[#22d3ee]/60 animate-[rotatering_6s_linear_infinite] p-[1.5px]">
-            <div className="h-full w-full rounded-full bg-[#050508]" />
-          </div>
-          <div className="absolute inset-0 flex h-[140px] w-[140px] items-center justify-center overflow-hidden rounded-full border border-[#4f9fff]/25 bg-[radial-gradient(ellipse_at_40%_35%,#1a1a3e_0%,#0a0a1a_70%)] shadow-[0_0_40px_rgba(79,159,255,0.15),0_0_80px_rgba(167,139,250,0.08)]">
-            <CatSVG size={78} />
-          </div>
-        </div>
-
-        <h1 className="mb-3 text-[34px] font-extrabold leading-tight tracking-[-1.5px] text-white">
-          Copy{" "}
-          <span className="bg-gradient-to-r from-[#4f9fff] via-[#a78bfa] to-[#22d3ee] bg-clip-text text-transparent">
-            Cat
-          </span>
-        </h1>
+        <Image
+          src="/copycat-logo.webp"
+          alt="Copy Cat"
+          width={768}
+          height={512}
+          priority
+          className="mb-8 h-auto w-full max-w-[300px] rounded-2xl shadow-[0_12px_48px_rgba(167,139,250,0.2)]"
+        />
         <p className="mb-10 text-[15px] leading-relaxed text-white/55">
           Your AI. Your Clone. Your World. Sign in to keep training your
           Clone, or create one in seconds.

@@ -79,6 +79,15 @@ describe('TrainingService - Training Data Quality Gate', () => {
       ).toThrow(BadRequestException);
     });
 
+    it('accepts long meaningful responses with naturally repeated letters', () => {
+      const detailedResponse =
+        'I enjoy sharing meals with my family because cooking gives us a reason to slow down and talk about our day. I prefer rice with savory dishes, but I also enjoy desserts and trying new restaurants. On weekends I might choose homemade biriyani, fresh fruit, or something from a local cafe, depending on my mood and company.';
+
+      expect(
+        (service as any).validateResponse(detailedResponse),
+      ).toBe(detailedResponse);
+    });
+
     it('rejects responses exceeding 5000 characters', () => {
       const longResponse = 'word '.repeat(1100);
 
@@ -163,6 +172,55 @@ describe('TrainingService - Training Data Quality Gate', () => {
       expect(
         notificationsService.createNotification,
       ).not.toHaveBeenCalled();
+    });
+
+    it('saves accepted training responses and summaries as Clone memories', async () => {
+      const foodResponse =
+        'I love biriyani, desserts, fast food, and rice.';
+      prisma.clone.findUnique
+        .mockResolvedValueOnce({
+          id: 'clone-1',
+          personalityProgress: 10,
+          traits: [],
+        })
+        .mockResolvedValueOnce({
+          id: 'clone-1',
+          trainingCount: 1,
+          personalityProgress: 10.5,
+          traits: [],
+        });
+      prisma.trainingSession.create.mockResolvedValue({
+        id: 'session-1',
+        createdAt: new Date(),
+        traitsImproved: [],
+      });
+      prisma.clone.update.mockResolvedValue({});
+      aiService.analyzeTrainingResponse.mockResolvedValue({
+        quality: 'medium',
+        analysis: 'The user enjoys several comfort foods.',
+        traitDeltas: {},
+        memory: null,
+        memoryImportance: 1,
+      });
+      notificationsService.createNotification.mockResolvedValue({});
+
+      await service.submitTrainingSession(
+        'user-1',
+        'What foods do you enjoy?',
+        foodResponse,
+      );
+
+      expect(prisma.cloneMemory.create).toHaveBeenCalledWith({
+        data: {
+          cloneId: 'clone-1',
+          memory: [
+            'Training prompt: What foods do you enjoy?',
+            `Training response: ${foodResponse}`,
+            'Gemini summary: The user enjoys several comfort foods.',
+          ].join('\n'),
+          importance: 1,
+        },
+      });
     });
   });
 

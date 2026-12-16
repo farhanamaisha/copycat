@@ -18,19 +18,37 @@ async function parseResponse<T>(response: Response): Promise<T> {
   }
 
   if (!response.ok) {
-    const err = json as Record<string, unknown>;
-
-    const msg =
-      typeof err.message === "string"
-        ? err.message
-        : Array.isArray(err.message)
-          ? (err.message as string[]).join(", ")
-          : `Request failed with status ${response.status}`;
-
-    throw new Error(msg);
+    throw new Error(
+      extractApiErrorMessage(json) ??
+        `Request failed with status ${response.status}`,
+    );
   }
 
   return json as T;
+}
+
+export function extractApiErrorMessage(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return value.trim() || undefined;
+  }
+
+  if (Array.isArray(value)) {
+    const messages = value
+      .map(extractApiErrorMessage)
+      .filter((message): message is string => Boolean(message));
+
+    return messages.length > 0 ? messages.join(", ") : undefined;
+  }
+
+  if (typeof value === "object" && value !== null) {
+    const error = value as Record<string, unknown>;
+    return (
+      extractApiErrorMessage(error.message) ??
+      extractApiErrorMessage(error.error)
+    );
+  }
+
+  return undefined;
 }
 
 function getToken(): string | null {

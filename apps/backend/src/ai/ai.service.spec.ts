@@ -35,7 +35,16 @@ describe('AiService', () => {
       name: 'Target Clone',
       user: { displayName: 'Owner', username: 'owner' },
       traits: [],
-      memories: [],
+      memories: [
+        {
+          memory: "The user's favorite singer is Taylor Swift.",
+          importance: 4,
+        },
+        {
+          memory: "User's favorite footballer is Neymar.",
+          importance: 4,
+        },
+      ],
       personalityProgress: 50,
       intelligenceScore: 60,
       mood: 'curious',
@@ -63,6 +72,17 @@ describe('AiService', () => {
     };
     const prisma = {
       clone: { findUnique: jest.fn().mockResolvedValue(clone) },
+      trainingSession: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            prompt: 'whats food you like most',
+            response:
+              'i like biriyani and desserts and honestly all the fast foods i like to eat rice regularly',
+            analysis:
+              '{"summary":"The user enjoys comfort foods.","quality":"medium"}',
+          },
+        ]),
+      },
       chatConversation: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn(
         (callback: (client: typeof transaction) => Promise<unknown>) =>
@@ -74,12 +94,17 @@ describe('AiService', () => {
       const service = new AiService(prisma as unknown as PrismaService);
       const result = await service.chatWithClone(
         'requester',
-        'Hello',
+        'What food do I like?',
         'clone-owner',
       );
 
       expect(prisma.clone.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({ where: { userId: 'clone-owner' } }),
+      );
+      expect(prisma.trainingSession.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'clone-owner' },
+        }),
       );
       expect(transaction.chatConversation.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -94,6 +119,19 @@ describe('AiService', () => {
       expect(result.conversationId).toBe('saved-thread');
       expect(result.userMessage.id).toBe('saved-user-message');
       expect(result.cloneMessage.content).toBe('A saved reply.');
+      expect(mockGenerateContent).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            text: expect.stringContaining(
+              'i like biriyani and desserts and honestly all the fast foods i like to eat rice regularly',
+            ),
+          }),
+        ]),
+      );
+      const generatedPrompt = mockGenerateContent.mock.calls.at(-1)?.[0][0]
+        .text as string;
+      expect(generatedPrompt).not.toContain('Taylor Swift');
+      expect(generatedPrompt).not.toContain('Neymar');
     } finally {
       if (previousApiKey === undefined) {
         delete process.env.GEMINI_API_KEY;

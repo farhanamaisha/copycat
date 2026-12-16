@@ -1,6 +1,6 @@
 // apps/frontend/services/api/ai.api.ts
 
-import { apiClient } from "./client";
+import { apiClient, extractApiErrorMessage } from "./client";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -85,8 +85,10 @@ export async function chatWithClone(message: string): Promise<CloneChatResponse>
   }
 
   if (!response.ok) {
-    const err = json as unknown as { message?: string };
-    throw new Error(err.message ?? `Request failed with status ${response.status}`);
+    throw new Error(
+      extractApiErrorMessage(json) ??
+        `Request failed with status ${response.status}`,
+    );
   }
 
   return json;

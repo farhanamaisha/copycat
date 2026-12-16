@@ -6,6 +6,7 @@ import {
 import { useState, type FormEvent, type ChangeEvent } from "react";
 import { AuthInput } from "../ui/AuthInput";
 import { SocialButton } from "../ui/SocialButton";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store";
 export type AuthMode = "sign-in" | "create-account";
@@ -153,9 +154,14 @@ setErrors({
       <div className="w-full max-w-[400px]">
         {/* Mobile-only logo */}
         <div className="mb-8 flex items-center gap-2.5 lg:hidden">
-          <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] text-lg shadow-[0_0_16px_rgba(79,159,255,0.4)]">
-            🐱
-          </div>
+          <Image
+            src="/copycat-mark.webp"
+            alt=""
+            aria-hidden="true"
+            width={700}
+            height={400}
+            className="h-[28px] w-[49px] rounded-[7px] object-cover"
+          />
           <span className="text-xl font-bold tracking-tight text-white">
             Copy Cat
           </span>

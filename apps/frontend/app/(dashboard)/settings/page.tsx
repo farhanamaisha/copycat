@@ -265,9 +265,14 @@ export default function SettingsPage() {
     if (cloneError) throw new Error(cloneError);
 
     try {
-      await updateCloneAvatar(config);
-      setAvatarConfig(config);
+      const updated = await updateCloneAvatar(config);
+      if (!updated.avatarConfig) {
+        throw new Error("The server did not confirm the saved Clone avatar.");
+      }
+      const savedConfig = normalizeCloneAvatarConfig(updated.avatarConfig);
+      setAvatarConfig(savedConfig);
       setCloneError(null);
+      return savedConfig;
     } catch (saveError) {
       const message =
         saveError instanceof Error
@@ -282,10 +287,11 @@ export default function SettingsPage() {
     if (cloneError) throw new Error(cloneError);
 
     try {
-      await resetCloneAvatar();
-      setAvatarConfig(DEFAULT_AVATAR);
+      const updated = await resetCloneAvatar();
+      const resetConfig = normalizeCloneAvatarConfig(updated.avatarConfig);
+      setAvatarConfig(resetConfig);
       setCloneError(null);
-      return DEFAULT_AVATAR;
+      return resetConfig;
     } catch (resetError) {
       const message =
         resetError instanceof Error

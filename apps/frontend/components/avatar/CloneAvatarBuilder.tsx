@@ -41,6 +41,8 @@ type CustomizationSection =
   | "expression"
   | "style";
 
+type PreviewMode = "app" | "3d";
+
 const SUPPORT_KEYS: Array<{
   config: Exclude<keyof CloneAvatarConfig, "avatarId">;
   supported: keyof CloneAvatarSupports;
@@ -86,15 +88,8 @@ function getSupportedValues(
 
 function createConfigForAvatar(
   avatar: CloneAvatarCatalogEntry,
-  current: CloneAvatarConfig,
 ): CloneAvatarConfig {
-  const next = { ...avatar.defaults };
-  for (const { config, supported } of SUPPORT_KEYS) {
-    if (avatar.supported[supported].includes(current[config])) {
-      Object.assign(next, { [config]: current[config] });
-    }
-  }
-  return next;
+  return { ...avatar.defaults };
 }
 
 function randomizeConfig(
@@ -113,7 +108,7 @@ function randomizeConfig(
 interface CloneAvatarBuilderProps {
   initialConfig?: CloneAvatarConfig;
   cloneName?: string;
-  onSave: (config: CloneAvatarConfig) => Promise<void>;
+  onSave: (config: CloneAvatarConfig) => Promise<CloneAvatarConfig>;
   onReset: () => Promise<CloneAvatarConfig>;
 }
 
@@ -132,6 +127,7 @@ export function CloneAvatarBuilder({
   const [category, setCategory] = useState("All");
   const [activeSection, setActiveSection] =
     useState<CustomizationSection>("fur");
+  const [previewMode, setPreviewMode] = useState<PreviewMode>("app");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -189,7 +185,7 @@ export function CloneAvatarBuilder({
   );
 
   function chooseAvatar(avatar: CloneAvatarCatalogEntry) {
-    setConfig((current) => createConfigForAvatar(avatar, current));
+    setConfig(createConfigForAvatar(avatar));
     setSaved(false);
     setActionError(null);
   }
@@ -208,7 +204,7 @@ export function CloneAvatarBuilder({
     setSaving(true);
     setActionError(null);
     try {
-      await onSave(config);
+      setConfig(normalizeCloneAvatarConfig(await onSave(config)));
       setSaved(true);
     } catch (error) {
       setActionError(
@@ -387,7 +383,10 @@ export function CloneAvatarBuilder({
                   )}
                 >
                   <div className="relative mx-auto mb-2 aspect-square w-full max-w-[120px] overflow-hidden rounded-xl bg-black/10">
-                    <CloneAvatarSVG config={avatar.defaults} size={120} />
+                    <CloneAvatarSVG
+                      config={isSelected ? config : avatar.defaults}
+                      size={120}
+                    />
                     {isSelected && (
                       <span className="absolute right-2 top-2 rounded-full bg-[#4f9fff] px-2 py-1 text-[9px] font-bold text-white">
                         SELECTED
@@ -420,14 +419,49 @@ export function CloneAvatarBuilder({
       >
         <div className="flex flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-black/10 p-4 text-center">
           <div className="h-[220px] w-full max-w-[220px] overflow-hidden rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.25)]">
-            <CloneAvatar3DPreview config={config} />
+            {previewMode === "app" ? (
+              <div className="flex h-full w-full items-center justify-center bg-[#0d0d1a]">
+                <CloneAvatarSVG config={config} size={200} />
+              </div>
+            ) : (
+              <CloneAvatar3DPreview config={config} />
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label="Avatar preview mode"
+            className="mt-3 flex rounded-lg border border-white/[0.08] bg-white/[0.02] p-1"
+          >
+            {(
+              [
+                ["app", "In app"],
+                ["3d", "3D preview"],
+              ] as const
+            ).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={previewMode === mode}
+                onClick={() => setPreviewMode(mode)}
+                className={cn(
+                  "rounded-md px-2.5 py-1.5 text-[10px] font-medium transition-colors",
+                  previewMode === mode
+                    ? "bg-[#4f9fff]/15 text-[#4f9fff]"
+                    : "text-white/45 hover:text-white/75",
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <p className="mt-3 text-[15px] font-bold text-white">
             {selectedAvatar.name}
           </p>
           <p className="text-[11px] text-white/40">{cloneName}</p>
           <p className="mt-2 text-[10px] text-white/35">
-            Interactive 3D preview. Drag to rotate.
+            {previewMode === "app"
+              ? "In-app preview matches the avatar used across Copy Cat."
+              : "Interactive 3D preview. Drag to rotate."}
           </p>
         </div>
 

@@ -54,15 +54,10 @@ export class TrainingService {
 
     const charactersOnly = normalized.replace(/[^a-z0-9]/g, '');
 
-    if (charactersOnly.length >= 20) {
-      const uniqueCharacters = new Set(charactersOnly).size;
-      const diversity = uniqueCharacters / charactersOnly.length;
-
-      if (diversity < 0.15) {
-        throw new BadRequestException(
-          'Your response contains too many repeated characters. Please provide meaningful training data.',
-        );
-      }
+    if (/(.)\1{9,}/.test(charactersOnly)) {
+      throw new BadRequestException(
+        'Your response contains too many repeated characters. Please provide meaningful training data.',
+      );
     }
 
     return cleanedResponse;
@@ -171,16 +166,21 @@ export class TrainingService {
       include: { traitsImproved: true },
     });
 
-    // Save important memories only from high-quality training.
-    if (canUpdateTraits && analysis.memory) {
-      await this.prisma.cloneMemory.create({
-        data: {
-          cloneId: clone.id,
-          memory: analysis.memory,
-          importance: analysis.memoryImportance,
-        },
-      });
-    }
+    // Keep accepted training facts available to Clone chat, not only in history.
+    await this.prisma.cloneMemory.create({
+      data: {
+        cloneId: clone.id,
+        memory: [
+          analysis.memory,
+          `Training prompt: ${prompt}`,
+          `Training response: ${cleanedResponse}`,
+          `Gemini summary: ${analysis.analysis}`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        importance: analysis.memoryImportance,
+      },
+    });
 
     // Update Clone traits only when training quality is high or excellent.
     for (const [traitName, delta] of Object.entries(approvedTraitDeltas)) {
