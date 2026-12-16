@@ -138,7 +138,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="max-w-[760px] mx-auto px-6 py-6">
+    <div className="mx-auto w-full max-w-[760px] px-3 py-4 sm:px-6 sm:py-6">
       {/* Profile header */}
       <div className="rounded-2xl border border-white/[0.08] bg-white/[0.02] overflow-hidden mb-5">
         <div className="h-32 bg-gradient-to-r from-[#4f9fff]/20 via-[#a78bfa]/20 to-[#22d3ee]/20 relative">
@@ -151,7 +151,7 @@ export default function ProfilePage() {
           />
         </div>
 
-        <div className="px-6 pb-5">
+        <div className="px-3 pb-5 sm:px-6">
           <div className="flex items-end justify-between -mt-10 mb-4">
             <div className="flex items-end gap-3">
               <Avatar
@@ -352,7 +352,7 @@ export default function ProfilePage() {
                 size="lg"
               />
 
-              <div>
+              <div className="min-w-0">
                 <p className="text-[16px] font-bold text-white">
                   {clone?.name || "No Clone"}
                 </p>
@@ -385,7 +385,7 @@ export default function ProfilePage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {[
                 {
                   label: "Personality",

@@ -39,9 +39,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <Sidebar />
 
       {/* Main area */}
-      <div className="relative z-10 ml-64 flex flex-col min-h-screen">
+      <div className="relative z-10 ml-0 flex min-h-screen min-w-0 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] lg:ml-64 lg:pb-0">
         <Topbar />
-        <main className="flex-1">{children}</main>
+        <main className="min-w-0 flex-1">{children}</main>
       </div>
 
       {/* Floating Clone */}

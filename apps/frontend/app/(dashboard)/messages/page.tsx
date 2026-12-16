@@ -214,7 +214,7 @@ export default function MessagesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-[calc(100dvh-56px)] items-center justify-center text-sm text-white/40">
+        <div className="flex h-[calc(100dvh-120px)] items-center justify-center text-sm text-white/40 lg:h-[calc(100dvh-56px)]">
           Loading conversations...
         </div>
       }
@@ -768,7 +768,7 @@ function MessagesContent() {
   }
 
   return (
-    <div className="flex h-[calc(100dvh-56px)] min-h-0 overflow-hidden">
+    <div className="flex h-[calc(100dvh-120px)] min-h-0 w-full overflow-hidden lg:h-[calc(100dvh-56px)]">
       <aside
         className={cn(
           "w-full shrink-0 flex-col border-r border-white/[0.06] md:flex md:w-[280px]",

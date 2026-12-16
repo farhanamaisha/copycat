@@ -2,7 +2,7 @@ import { PostFeed } from "@/components/posts/PostFeed";
 
 export default function FeedPage() {
   return (
-    <main className="px-6 py-6 max-w-[960px] mx-auto">
+    <main className="mx-auto w-full max-w-[960px] px-3 py-4 sm:px-6 sm:py-6">
       <PostFeed />
     </main>
   );

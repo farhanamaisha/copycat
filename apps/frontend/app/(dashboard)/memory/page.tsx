@@ -156,7 +156,7 @@ export default function MemoryPage() {
       : 0;
 
   return (
-    <div className="px-6 py-6 max-w-[860px] mx-auto">
+    <div className="mx-auto w-full max-w-[860px] px-3 py-4 sm:px-6 sm:py-6">
       {/* HEADER */}
 
       <div className="mb-6">
@@ -188,7 +188,7 @@ export default function MemoryPage() {
 
       {/* STATS */}
 
-      <div className="grid grid-cols-3 gap-3 mb-6">
+      <div className="mb-6 grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
         <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-4 text-center">
           <p className="text-[22px] font-bold text-[#4f9fff]">
             {totalMemories}
@@ -226,7 +226,7 @@ export default function MemoryPage() {
         {/* SEARCH + ADD */}
 
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-2 rounded-[9px] border border-white/[0.08] bg-white/[0.03] flex-1 min-w-[180px]">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-3 py-2">
             <span className="text-white/30">
               🔍
             </span>

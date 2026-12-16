@@ -133,7 +133,7 @@ export function CreatePostModal({
   const charPercent = (charCount / MAX_CHARS) * 100;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-3 sm:p-4">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -141,10 +141,17 @@ export function CreatePostModal({
       />
 
       {/* Modal */}
-      <div className="relative w-full max-w-[600px] rounded-2xl border border-white/[0.12] bg-[#0d0d1a]/98 shadow-[0_24px_64px_rgba(0,0,0,0.6)] animate-in fade-in zoom-in-95 duration-200">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-post-title"
+        className="relative my-auto max-h-[calc(100dvh-24px)] w-full max-w-[600px] overflow-y-auto rounded-2xl border border-white/[0.12] bg-[#0d0d1a]/98 shadow-[0_24px_64px_rgba(0,0,0,0.6)] animate-in fade-in zoom-in-95 duration-200"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07]">
-          <h2 className="text-[15px] font-bold text-white">Create Post</h2>
+          <h2 id="create-post-title" className="text-[15px] font-bold text-white">
+            Create Post
+          </h2>
           <div className="flex items-center gap-2">
             {onSaveDraft && content.trim() && (
               <button

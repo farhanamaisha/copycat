@@ -318,7 +318,7 @@ export function CloneAvatarBuilder({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <header>
         <p className="text-[18px] font-bold text-white">
           Choose Your Clone&apos;s Look
@@ -415,13 +415,17 @@ export function CloneAvatarBuilder({
 
       <section
         aria-label="Customize selected Clone"
-        className="grid gap-4 rounded-2xl border border-[#4f9fff]/20 bg-gradient-to-br from-[#4f9fff]/[0.05] to-[#a78bfa]/[0.03] p-4 sm:grid-cols-[minmax(200px,0.85fr)_1.15fr] sm:p-5"
+        className="grid min-w-0 grid-cols-1 gap-4 rounded-2xl border border-[#4f9fff]/20 bg-gradient-to-br from-[#4f9fff]/[0.05] to-[#a78bfa]/[0.03] p-3 sm:p-4 lg:grid-cols-[minmax(200px,0.85fr)_1.15fr] lg:p-5"
       >
-        <div className="flex flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-black/10 p-4 text-center">
+        <div className="flex min-w-0 w-full flex-col items-center justify-center rounded-xl border border-white/[0.07] bg-black/10 p-4 text-center">
           <div className="h-[220px] w-full max-w-[220px] overflow-hidden rounded-2xl shadow-[0_12px_40px_rgba(0,0,0,0.25)]">
             {previewMode === "app" ? (
               <div className="flex h-full w-full items-center justify-center bg-[#0d0d1a]">
-                <CloneAvatarSVG config={config} size={200} />
+                <CloneAvatarSVG
+                  config={config}
+                  size={200}
+                  className="max-h-full max-w-full h-auto w-full"
+                />
               </div>
             ) : (
               <CloneAvatar3DPreview config={config} />

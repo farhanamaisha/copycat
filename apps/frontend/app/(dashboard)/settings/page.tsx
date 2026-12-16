@@ -303,7 +303,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[800px] px-6 py-6">
+    <main className="mx-auto w-full max-w-[800px] px-3 py-4 sm:px-6 sm:py-6">
       <header className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight text-white">Settings</h1>
         <p className="mt-1 text-[13px] text-white/40">
@@ -352,7 +352,7 @@ export default function SettingsPage() {
             </Link>
           </nav>
 
-          <section className="min-w-0 flex-1 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-6">
+          <section className="min-w-0 flex-1 rounded-2xl border border-white/[0.08] bg-white/[0.02] p-4 sm:p-6">
             {error && (
               <p role="alert" className="mb-4 text-[12px] text-red-400">{error}</p>
             )}
@@ -476,7 +476,7 @@ export default function SettingsPage() {
                       className="w-full rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[13px] text-white outline-none focus:border-[#4f9fff]/40"
                     />
                   </div>
-                  <div className="rounded-2xl border border-[#4f9fff]/15 bg-[#4f9fff]/[0.03] p-5">
+                  <div className="min-w-0 rounded-2xl border border-[#4f9fff]/15 bg-[#4f9fff]/[0.03] p-3 sm:p-5">
                     <div className="mb-5 flex items-center gap-3">
                       <div className="h-10 w-10 overflow-hidden rounded-xl border border-white/[0.1]">
                         <CloneAvatarSVG config={avatarConfig} size={40} />

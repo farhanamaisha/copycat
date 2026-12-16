@@ -53,20 +53,20 @@ export function Topbar() {
 
   return (
     <>
-    <header className="sticky top-0 z-30 flex items-center justify-between h-14 px-6 border-b border-white/[0.06] bg-[#080811]/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center justify-between gap-2 border-b border-white/[0.06] bg-[#080811]/90 px-3 backdrop-blur-xl sm:px-6">
     {/* Search */}
 <Link
   href="/search"
-  className="flex items-center gap-2 w-[280px] h-8 px-3 rounded-[9px] border border-white/[0.08] bg-white/[0.03] text-white/30 hover:border-white/[0.14] hover:bg-white/[0.05] transition-all cursor-pointer"
+  className="flex h-8 min-w-0 max-w-[280px] flex-1 items-center gap-2 rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-2.5 text-white/30 transition-all hover:border-white/[0.14] hover:bg-white/[0.05] sm:px-3"
 >
   <Icons.Search size={14} className="shrink-0" />
-  <span className="text-[13px] select-none">Search Copy Cat…</span>
-  <span className="ml-auto text-[11px] border border-white/[0.1] rounded px-1 py-0.5">
+  <span className="truncate text-[13px] select-none">Search Copy Cat…</span>
+  <span className="ml-auto hidden shrink-0 rounded border border-white/[0.1] px-1 py-0.5 text-[11px] sm:block">
     ⌘K
   </span>
 </Link>
 
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {/* Write post */}
        <button
   onClick={() => setShowPostModal(true)}
@@ -100,7 +100,7 @@ export function Topbar() {
           </button>
 
           {showNotifications && (
-            <div className="absolute top-10 right-0 w-[360px] z-50 animate-in slide-in-from-top-2 fade-in duration-200">
+            <div className="absolute right-0 top-10 z-50 w-[calc(100vw-24px)] max-w-[360px] animate-in slide-in-from-top-2 fade-in duration-200">
               <NotificationsPanel />
             </div>
           )}

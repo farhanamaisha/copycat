@@ -139,7 +139,7 @@ export default function SearchPage() {
   const displayUsers = showResults ? results : suggested;
 
   return (
-    <div className="px-6 py-6 max-w-[700px] mx-auto">
+    <div className="mx-auto w-full max-w-[700px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white tracking-tight">
           Search

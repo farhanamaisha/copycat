@@ -44,9 +44,11 @@ export function normalizeCloneAvatarConfig(value: unknown): CloneAvatarConfig {
 export function CloneAvatarSVG({
   config,
   size = 200,
+  className,
 }: {
   config: CloneAvatarConfig;
   size?: number;
+  className?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const cx = size / 2;
@@ -411,6 +413,7 @@ export function CloneAvatarSVG({
       viewBox={`0 0 ${size} ${size}`}
       role="img"
       aria-label={`Clone avatar: ${config.avatarId}`}
+      className={className}
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>

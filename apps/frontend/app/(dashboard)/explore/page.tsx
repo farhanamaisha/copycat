@@ -202,7 +202,7 @@ export default function ExplorePage() {
   }
 
   return (
-    <div className="px-6 py-6 max-w-[900px] mx-auto">
+    <div className="mx-auto w-full max-w-[900px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/[0.1] bg-white/[0.03] mb-6 focus-within:border-[#4f9fff]/40 transition-colors">
         <Icons.Search size={18} className="text-white/30 shrink-0" />
 

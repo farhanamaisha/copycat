@@ -76,7 +76,7 @@ export default function ConnectionsPage() {
   const pendingCount = received.length;
 
   return (
-    <div className="px-6 py-6 max-w-[700px] mx-auto">
+    <div className="mx-auto w-full max-w-[700px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white tracking-tight">Connections</h1>
         <p className="text-[13px] text-white/40 mt-1">
@@ -85,7 +85,7 @@ export default function ConnectionsPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3 mb-6">
+      <div className="mb-6 grid grid-cols-1 gap-3 min-[420px]:grid-cols-3">
         {[
           { label: "Connections", value: connections.length, color: "#4f9fff" },
           { label: "Pending",     value: received.length,    color: "#fbbf24" },

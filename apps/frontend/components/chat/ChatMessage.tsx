@@ -34,7 +34,7 @@ export function ChatMessage({
 
       <div
         className={cn(
-          "max-w-[72%] flex flex-col",
+          "min-w-0 max-w-[85%] break-words [overflow-wrap:anywhere] flex flex-col sm:max-w-[72%]",
           isMine ? "items-end" : "items-start"
         )}
       >

@@ -51,7 +51,7 @@ export function MemoryTimeline({ memories, onDelete, onAdd }: MemoryTimelineProp
     <div className="space-y-4">
       {/* Controls */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 px-3 py-2 rounded-[9px] border border-white/[0.08] bg-white/[0.03] flex-1 min-w-[180px]">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[9px] border border-white/[0.08] bg-white/[0.03] px-3 py-2">
           <span className="text-white/30 text-sm">🔍</span>
           <input
             value={search}
@@ -111,7 +111,7 @@ export function MemoryTimeline({ memories, onDelete, onAdd }: MemoryTimelineProp
                 <option key={k} value={k} className="bg-[#0d0d1a]">{v.icon} {v.label}</option>
               ))}
             </select>
-            <div className="flex items-center gap-2 flex-1 min-w-[160px]">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="text-[11px] text-white/40 shrink-0">Importance</span>
               <input
                 type="range"

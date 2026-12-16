@@ -149,7 +149,7 @@ export default function NotificationsPage() {
   });
 
   return (
-    <div className="px-6 py-6 max-w-[680px] mx-auto">
+    <div className="mx-auto w-full max-w-[680px] px-3 py-4 sm:px-6 sm:py-6">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>

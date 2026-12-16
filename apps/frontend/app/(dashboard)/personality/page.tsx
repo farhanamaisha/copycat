@@ -54,7 +54,7 @@ export default function PersonalityPage() {
 
   if (isLoading) {
     return (
-      <div className="px-6 py-10 text-center text-sm text-white/40">
+      <div className="px-3 py-8 text-center text-sm text-white/40 sm:px-6 sm:py-10">
         Loading clone personality...
       </div>
     );
@@ -62,7 +62,7 @@ export default function PersonalityPage() {
 
   if (error || !clone) {
     return (
-      <div className="mx-auto max-w-[960px] px-6 py-10 text-center">
+      <div className="mx-auto w-full max-w-[960px] px-3 py-8 text-center sm:px-6 sm:py-10">
         <p role="alert" className="mb-4 text-sm text-red-400">
           {error ?? "Clone personality data is unavailable."}
         </p>
@@ -81,7 +81,7 @@ export default function PersonalityPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[960px] px-6 py-6">
+    <main className="mx-auto w-full max-w-[960px] px-3 py-4 sm:px-6 sm:py-6">
       <header className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-white">

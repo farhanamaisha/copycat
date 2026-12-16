@@ -5,7 +5,7 @@ import { SuggestedClowders } from "@/components/dashboard/SuggestedClowders";
 
 export function RightSidebar() {
   return (
-    <aside className="w-[300px] shrink-0 space-y-4">
+    <aside className="grid min-w-0 gap-4 md:grid-cols-2 xl:flex xl:w-[300px] xl:shrink-0 xl:flex-col">
       <CloneStatusCard />
       <SuggestedUsers />
       <SuggestedClowders />

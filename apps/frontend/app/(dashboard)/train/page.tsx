@@ -106,7 +106,7 @@ export default function TrainPage() {
   }
 
   return (
-    <div className="px-6 py-6 max-w-[1100px] mx-auto">
+    <div className="mx-auto w-full max-w-[1100px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-white tracking-tight">Train Clone</h1>
         <p className="text-[13px] text-white/40 mt-1">
@@ -123,7 +123,7 @@ export default function TrainPage() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+      <div className="mb-6 grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-5">
         {[
           { label: "Sessions",          value: clone?.trainingCount ?? 0,              color: "#4f9fff" },
           { label: "Personality",       value: `${Math.round(clone?.personalityProgress ?? 0)}%`, color: "#a78bfa" },
@@ -138,7 +138,7 @@ export default function TrainPage() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6">
+      <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         {/* Left — training area */}
         <div className="space-y-5">
           {/* Last session result */}

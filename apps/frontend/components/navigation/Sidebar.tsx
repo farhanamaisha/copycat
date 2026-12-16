@@ -29,6 +29,15 @@ const BOTTOM_NAV = [
   { id: "settings", label: "Settings", href: ROUTES.SETTINGS, Icon: Icons.Settings },
 ] as const;
 
+const MOBILE_PRIMARY_IDS = ["home", "feed", "messages", "explore", "search"];
+const MOBILE_PRIMARY_NAV = NAV_ITEMS.filter(({ id }) =>
+  MOBILE_PRIMARY_IDS.includes(id),
+);
+const MOBILE_MORE_NAV = [
+  ...NAV_ITEMS.filter(({ id }) => !MOBILE_PRIMARY_IDS.includes(id)),
+  ...BOTTOM_NAV,
+];
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -39,6 +48,7 @@ export function Sidebar() {
     userId: string;
     count: number;
   } | null>(null);
+  const [showMobileMore, setShowMobileMore] = useState(false);
   const unreadMessageCount =
     unreadMessageData && unreadMessageData.userId === userId
       ? unreadMessageData.count
@@ -88,7 +98,8 @@ export function Sidebar() {
   }, [pathname, userId]);
 
   return (
-    <aside className="fixed left-0 top-0 h-screen w-64 flex flex-col border-r border-white/[0.06] bg-[#080811]/95 backdrop-blur-xl z-40">
+    <>
+    <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r border-white/[0.06] bg-[#080811]/95 backdrop-blur-xl lg:flex">
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.06]">
         <Image
@@ -246,5 +257,103 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+
+    {showMobileMore && (
+      <>
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setShowMobileMore(false)}
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+        />
+        <nav
+          aria-label="More navigation"
+          className="fixed inset-x-3 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-50 grid grid-cols-2 gap-1 rounded-2xl border border-white/[0.1] bg-[#0a0a14]/98 p-2 shadow-2xl sm:grid-cols-3 lg:hidden"
+        >
+          {MOBILE_MORE_NAV.map(({ id, label, href, Icon }) => {
+            const isActive = pathname === href || pathname?.startsWith(href + "/");
+            return (
+              <Link
+                key={id}
+                href={href}
+                onClick={() => setShowMobileMore(false)}
+                className={cn(
+                  "flex min-w-0 items-center gap-2 rounded-xl px-3 py-3 text-xs font-medium",
+                  isActive
+                    ? "bg-[#4f9fff]/10 text-[#4f9fff]"
+                    : "text-white/65 hover:bg-white/[0.05]",
+                )}
+              >
+                <Icon size={17} className="shrink-0" />
+                <span className="truncate">{label}</span>
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => {
+              setShowMobileMore(false);
+              router.push(ROUTES.SIGN_IN);
+            }}
+            className="flex min-w-0 items-center gap-2 rounded-xl px-3 py-3 text-xs font-medium text-red-400/80 hover:bg-red-400/[0.06]"
+          >
+            <Icons.Logout size={17} className="shrink-0" />
+            <span>Log out</span>
+          </button>
+        </nav>
+      </>
+    )}
+
+    <nav
+      aria-label="Primary navigation"
+      className="fixed inset-x-0 bottom-0 z-40 flex h-[calc(4rem+env(safe-area-inset-bottom))] items-stretch border-t border-white/[0.08] bg-[#080811]/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+    >
+      {MOBILE_PRIMARY_NAV.map(({ id, label, href, Icon }) => {
+        const isActive = pathname === href || pathname?.startsWith(href + "/");
+        const badgeCount =
+          id === "messages"
+            ? unreadMessageCount
+            : id === "notifications"
+              ? unreadCount
+              : 0;
+        return (
+          <Link
+            key={id}
+            href={href}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium",
+              isActive ? "text-[#4f9fff]" : "text-white/50",
+            )}
+          >
+            <span className="relative">
+              <Icon size={18} />
+              {badgeCount > 0 && (
+                <span className="absolute -right-2 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-[#4f9fff] px-1 text-[9px] font-bold text-white">
+                  {badgeCount > 99 ? "99+" : badgeCount}
+                </span>
+              )}
+            </span>
+            <span className="max-w-full truncate">
+              {id === "messages" ? "Chat" : label}
+            </span>
+          </Link>
+        );
+      })}
+      <button
+        type="button"
+        aria-label="More navigation"
+        aria-expanded={showMobileMore}
+        onClick={() => setShowMobileMore((open) => !open)}
+        className={cn(
+          "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium",
+          showMobileMore ? "text-[#4f9fff]" : "text-white/50",
+        )}
+      >
+        <Icons.Settings size={18} />
+        <span>More</span>
+      </button>
+    </nav>
+    </>
   );
 }

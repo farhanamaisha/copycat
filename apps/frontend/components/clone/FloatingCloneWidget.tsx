@@ -127,7 +127,7 @@ export function FloatingCloneWidget() {
   }, [historyLoading, isOpen, messages.length, sending]);
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-50 flex flex-col items-end gap-3 sm:right-6 lg:bottom-6">
 
       {/* Thought bubble */}
       {showThought && !isOpen && clone && currentThought && (
@@ -147,7 +147,7 @@ export function FloatingCloneWidget() {
 
       {/* Chat panel */}
       {isOpen && (
-        <div className="animate-in slide-in-from-bottom-4 fade-in duration-300 w-[300px] rounded-2xl border border-[#4f9fff]/20 bg-[#0a0a14]/98 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(79,159,255,0.08)] overflow-hidden">
+        <div className="w-[calc(100vw-48px)] max-w-[300px] animate-in slide-in-from-bottom-4 fade-in duration-300 overflow-hidden rounded-2xl border border-[#4f9fff]/20 bg-[#0a0a14]/98 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(79,159,255,0.08)] backdrop-blur-xl">
 
           {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] bg-gradient-to-r from-[#4f9fff]/[0.06] to-[#a78bfa]/[0.04]">
@@ -191,7 +191,7 @@ export function FloatingCloneWidget() {
           <div
             ref={messagesContainerRef}
             aria-label="Clone chat messages"
-            className="h-[200px] overflow-y-auto p-4 space-y-3 scrollbar-thin"
+            className="h-[min(200px,35dvh)] overflow-y-auto p-4 space-y-3 scrollbar-thin"
           >
 
             {!clone ? (

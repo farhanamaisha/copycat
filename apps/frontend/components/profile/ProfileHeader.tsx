@@ -40,9 +40,9 @@ export function ProfileHeader() {
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZGVmcz48cGF0dGVybiBpZD0iZ3JpZCIgd2lkdGg9IjQwIiBoZWlnaHQ9IjQwIiBwYXR0ZXJuVW5pdHM9InVzZXJTcGFjZU9uVXNlIj48cGF0aCBkPSJNIDQwIDAgTCAwIDAgMCA0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJyZ2JhKDI1NSwyNTUsMjU1LDAuMDMpIiBzdHJva2Utd2lkdGg9IjEiLz48L3BhdHRlcm4+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbGw9InVybCgjZ3JpZCkiLz48L3N2Zz4=')] opacity-40" />
       </div>
 
-      <div className="px-6 pb-5">
+      <div className="px-3 pb-5 sm:px-6">
         {/* Avatars */}
-        <div className="flex items-end justify-between -mt-10 mb-4">
+        <div className="flex flex-wrap items-end justify-between gap-3 -mt-10 mb-4">
           <div className="flex items-end gap-3">
             <Avatar
               name={user.displayName}
@@ -83,7 +83,7 @@ export function ProfileHeader() {
             <p className="text-[13px] text-white/40">@{user.username}</p>
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex min-w-0 items-center gap-2">
             <span className="text-lg">{moodConfig.emoji}</span>
             <div>
               <p className="text-[13px] font-semibold text-white">

@@ -186,7 +186,7 @@ export default function ClowdersPage() {
   );
 
   return (
-    <div className="px-6 py-6 max-w-[960px] mx-auto">
+    <div className="mx-auto w-full max-w-[960px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">

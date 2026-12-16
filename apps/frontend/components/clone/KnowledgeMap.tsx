@@ -45,7 +45,7 @@ export function KnowledgeMap({ topics }: KnowledgeMapProps) {
       </div>
 
       {view === "grid" && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:grid-cols-3">
           {sorted.map((topic) => {
             const avg = (topic.depth + topic.breadth) / 2;
             const color = avg > 75 ? "#4f9fff" : avg > 50 ? "#a78bfa" : "#22d3ee";
