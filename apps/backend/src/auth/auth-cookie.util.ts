@@ -4,8 +4,10 @@ export const REFRESH_TOKEN_COOKIE = 'refreshToken';
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function getCookieBaseOptions(): CookieOptions {
+  const defaultSameSite =
+    process.env.NODE_ENV === 'production' ? 'none' : 'lax';
   const configuredSameSite = (
-    process.env.AUTH_COOKIE_SAME_SITE ?? 'lax'
+    process.env.AUTH_COOKIE_SAME_SITE ?? defaultSameSite
   ).toLowerCase();
   let sameSite: 'lax' | 'strict' | 'none';
 

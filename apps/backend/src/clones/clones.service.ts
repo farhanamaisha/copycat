@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -10,6 +11,14 @@ import {
   DEFAULT_CLONE_AVATAR,
   validateCloneAvatarAppearance,
 } from './clone-avatar.catalog';
+
+const CLONE_ONLINE_WINDOW_MS = 90_000;
+
+type CloneTraitRecord = {
+  id: string;
+  name: string;
+  value: number;
+};
 
 @Injectable()
 export class ClonesService {
@@ -34,7 +43,10 @@ export class ClonesService {
       throw new NotFoundException('Clone not found');
     }
 
-    return this.formatClone(clone);
+    return {
+      ...this.formatClone(clone),
+      isOnline: true,
+    };
   }
 
   async getCloneByUserId(userId: string) {
@@ -48,6 +60,23 @@ export class ClonesService {
     }
 
     return this.formatClone(clone);
+  }
+
+  async updatePresence(userId: string) {
+    const lastActive = new Date();
+    const result = await this.prisma.clone.updateMany({
+      where: { userId },
+      data: {
+        isOnline: true,
+        lastActive,
+      },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException('Clone not found');
+    }
+
+    return { isOnline: true, lastActive };
   }
 
   getCloneAvatarCatalog() {
@@ -299,7 +328,13 @@ export class ClonesService {
   // FORMAT CLONE
   // ============================================================
 
-  private formatClone(clone: any) {
+  private formatClone(
+    clone: Prisma.CloneGetPayload<{ include: { traits: true } }>,
+  ) {
+    const lastActive = clone.lastActive
+      ? new Date(clone.lastActive).getTime()
+      : 0;
+
     return {
       id: clone.id,
       userId: clone.userId,
@@ -314,12 +349,15 @@ export class ClonesService {
       accuracyPercent:
         clone.accuracyPercent ?? 0,
       mood: clone.mood || 'curious',
-      isOnline:
-        clone.isOnline ?? false,
+      isOnline: Boolean(
+        clone.isOnline &&
+          lastActive > 0 &&
+          Date.now() - lastActive <= CLONE_ONLINE_WINDOW_MS,
+      ),
       trainingCount:
         clone.trainingCount ?? 0,
       traits: (clone.traits || []).map(
-        (t: any) => ({
+        (t: CloneTraitRecord) => ({
           id: t.id,
           name: t.name,
           value: t.value,

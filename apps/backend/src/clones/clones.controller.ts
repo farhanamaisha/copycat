@@ -36,6 +36,12 @@ export class ClonesController {
     return this.clonesService.getClone(req.user.userId);
   }
 
+  @Post('me/presence')
+  @UseGuards(JwtAuthGuard)
+  updateMyClonePresence(@Req() req: RequestWithUser) {
+    return this.clonesService.updatePresence(req.user.userId);
+  }
+
   @Get('avatars')
   getCloneAvatarCatalog() {
     return this.clonesService.getCloneAvatarCatalog();

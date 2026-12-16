@@ -7,16 +7,52 @@ import type { ReactNode } from "react";
 import { Sidebar } from "@/components/navigation/Sidebar";
 import { Topbar } from "@/components/navigation/Topbar";
 import { FloatingCloneWidget } from "@/components/clone/FloatingCloneWidget";
+import { apiClient } from "@/services/api/client";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const userId = user?.id;
 
   useEffect(() => {
     if (!loading && !user) {
       router.push("/sign-in");
     }
   }, [loading, user, router]);
+
+  useEffect(() => {
+    if (loading || !userId) return;
+
+    const updatePresence = async () => {
+      if (document.visibilityState === "hidden") return;
+
+      try {
+        await apiClient.post("/clones/me/presence", {});
+      } catch (error) {
+        console.error("Failed to update Clone presence:", error);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void updatePresence();
+      }
+    };
+
+    void updatePresence();
+    const intervalId = window.setInterval(() => {
+      void updatePresence();
+    }, 30_000);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener(
+        "visibilitychange",
+        handleVisibilityChange,
+      );
+    };
+  }, [loading, userId]);
 
   if (loading || !user) {
     return (
