@@ -21,6 +21,16 @@ import type { ReactionType } from "@/types/systems";
 
 const PAGE_SIZE = 20;
 
+function uniquePostsById(posts: BackendPost[]): BackendPost[] {
+  const seen = new Set<string>();
+
+  return posts.filter((post) => {
+    if (seen.has(post.id)) return false;
+    seen.add(post.id);
+    return true;
+  });
+}
+
 export function PostFeed() {
   const { user } = useAuth();
   const [posts, setPosts] = useState<BackendPost[]>([]);
@@ -46,7 +56,7 @@ export function PostFeed() {
         offset: 0,
       });
 
-      setPosts(result);
+      setPosts(uniquePostsById(result));
       setOffset(result.length);
       setHasMore(result.length === PAGE_SIZE);
     } catch (err) {
@@ -85,7 +95,7 @@ export function PostFeed() {
         offset,
       });
 
-      setPosts((previous) => [...previous, ...result]);
+      setPosts((previous) => uniquePostsById([...previous, ...result]));
       setOffset((previous) => previous + result.length);
       setHasMore(result.length === PAGE_SIZE);
     } catch (err) {
@@ -177,7 +187,7 @@ export function PostFeed() {
       tags: data.tags,
     });
 
-    setPosts((previous) => [newPost, ...previous]);
+    setPosts((previous) => uniquePostsById([newPost, ...previous]));
     setShowModal(false);
   }
 
