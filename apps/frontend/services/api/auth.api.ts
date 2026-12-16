@@ -1,6 +1,6 @@
 // apps/frontend/services/api/auth.api.ts
 
-import { apiClient } from "./client";
+import { apiClient, setAccessToken } from "./client";
 
 export interface ApiMessageResponse {
   message: string;
@@ -29,15 +29,23 @@ export async function loginUser(data: {
   email: string;
   password: string;
 }): Promise<AuthResponse> {
-  return apiClient.post<AuthResponse>("/auth/login", data);
+  const response = await apiClient.post<AuthResponse>("/auth/login", data);
+  setAccessToken(response.accessToken);
+  return response;
 }
 
 export async function logoutUser(): Promise<void> {
-  return apiClient.post<void>("/auth/logout", {});
+  await apiClient.post<void>("/auth/logout", {});
+  setAccessToken(null);
 }
 
 export async function refreshToken(): Promise<{ accessToken: string }> {
-  return apiClient.post<{ accessToken: string }>("/auth/refresh", {});
+  const response = await apiClient.post<{ accessToken: string }>(
+    "/auth/refresh",
+    {},
+  );
+  setAccessToken(response.accessToken);
+  return response;
 }
 
 export async function verifyEmail(

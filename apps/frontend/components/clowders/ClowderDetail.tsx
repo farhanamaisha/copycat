@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/common/Avatar";
 import { DailyChallengePanel } from "@/components/clowders/DailyChallengePanel";
@@ -630,27 +631,33 @@ export function ClowderDetail({
                     key={member.id}
                     className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] p-4"
                   >
-                    <Avatar
-                      name={member.displayName}
-                      src={member.avatarUrl}
-                      size="md"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-white/85">
-                        {member.displayName}
-                        {member.isCreator && (
-                          <span className="ml-2 rounded-full bg-[#fbbf24]/10 px-2 py-0.5 text-[9px] font-bold text-[#fbbf24]">
-                            Creator
-                          </span>
-                        )}
-                      </p>
-                      <p className="truncate text-xs text-white/40">
-                        @{member.username}
-                      </p>
-                      <p className="mt-1 text-[10px] text-white/30">
-                        Joined {formatRelativeTime(member.joinedAt)}
-                      </p>
-                    </div>
+                    <Link
+                      href={`/profile/${encodeURIComponent(member.username)}`}
+                      className="flex min-w-0 flex-1 items-center gap-3"
+                      aria-label={`View ${member.username}'s profile`}
+                    >
+                      <Avatar
+                        name={member.displayName}
+                        src={member.avatarUrl}
+                        size="md"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-white/85">
+                          {member.displayName}
+                          {member.isCreator && (
+                            <span className="ml-2 rounded-full bg-[#fbbf24]/10 px-2 py-0.5 text-[9px] font-bold text-[#fbbf24]">
+                              Creator
+                            </span>
+                          )}
+                        </span>
+                        <span className="block truncate text-xs text-white/40">
+                          @{member.username}
+                        </span>
+                        <span className="mt-1 block text-[10px] text-white/30">
+                          Joined {formatRelativeTime(member.joinedAt)}
+                        </span>
+                      </span>
+                    </Link>
                     <span
                       className={cn(
                         "rounded-full border px-2 py-1 text-[9px] font-bold",

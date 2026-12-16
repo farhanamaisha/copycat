@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { PostsService } from './posts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -9,8 +10,8 @@ describe('PostsService reactions', () => {
 
   beforeEach(() => {
     prisma = {
-      post: { findUnique: jest.fn() },
-      comment: { findUnique: jest.fn() },
+      post: { findUnique: jest.fn(), delete: jest.fn() },
+      comment: { findUnique: jest.fn(), delete: jest.fn() },
       reaction: {
         create: jest.fn(),
         update: jest.fn(),
@@ -84,5 +85,61 @@ describe('PostsService reactions', () => {
     expect(prisma.reaction.delete).toHaveBeenCalledWith({
       where: { id: 'reaction-1' },
     });
+  });
+
+  it('allows a post owner to delete their post', async () => {
+    prisma.post.findUnique.mockResolvedValue({
+      id: 'post-1',
+      authorId: 'user-1',
+    });
+
+    await expect(
+      service.deletePost('post-1', 'user-1'),
+    ).resolves.toEqual({ success: true });
+
+    expect(prisma.post.delete).toHaveBeenCalledWith({
+      where: { id: 'post-1' },
+    });
+  });
+
+  it('rejects deleting another user post without deleting it', async () => {
+    prisma.post.findUnique.mockResolvedValue({
+      id: 'post-1',
+      authorId: 'user-2',
+    });
+
+    await expect(
+      service.deletePost('post-1', 'user-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.post.delete).not.toHaveBeenCalled();
+  });
+
+  it('allows a comment owner to delete their comment', async () => {
+    prisma.comment.findUnique.mockResolvedValue({
+      id: 'comment-1',
+      authorId: 'user-1',
+    });
+
+    await expect(
+      service.deleteComment('comment-1', 'user-1'),
+    ).resolves.toEqual({ success: true });
+
+    expect(prisma.comment.delete).toHaveBeenCalledWith({
+      where: { id: 'comment-1' },
+    });
+  });
+
+  it('rejects deleting another user comment without deleting it', async () => {
+    prisma.comment.findUnique.mockResolvedValue({
+      id: 'comment-1',
+      authorId: 'user-2',
+    });
+
+    await expect(
+      service.deleteComment('comment-1', 'user-1'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(prisma.comment.delete).not.toHaveBeenCalled();
   });
 });

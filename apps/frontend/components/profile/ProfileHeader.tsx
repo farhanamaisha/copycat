@@ -32,6 +32,7 @@ export function ProfileHeader() {
   }
 
   const moodConfig = CLONE_MOODS[clone.mood];
+  const cloneChatHref = `/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`;
 
   return (
     <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.04] to-white/[0.02]">
@@ -44,20 +45,32 @@ export function ProfileHeader() {
         {/* Avatars */}
         <div className="flex flex-wrap items-end justify-between gap-3 -mt-10 mb-4">
           <div className="flex items-end gap-3">
-            <Avatar
-              name={user.displayName}
-              src={user.avatarUrl}
-              size="xl"
-              className="ring-4 ring-[#080811]"
-            />
-            <Avatar
-              name={clone.name}
-              size="lg"
-              isClone
-              cloneAvatarConfig={clone.avatarConfig}
-              isOnline={clone.isOnline}
-              className="ring-4 ring-[#080811] mb-1"
-            />
+            <Link
+              href={`/profile/${encodeURIComponent(user.username)}`}
+              aria-label={`View ${user.displayName}'s profile`}
+              className="rounded-full"
+            >
+              <Avatar
+                name={user.displayName}
+                src={user.avatarUrl}
+                size="xl"
+                className="ring-4 ring-[#080811]"
+              />
+            </Link>
+            <Link
+              href={cloneChatHref}
+              aria-label={`Open ${clone.name} chat`}
+              className="mb-1 rounded-full"
+            >
+              <Avatar
+                name={clone.name}
+                size="lg"
+                isClone
+                cloneAvatarConfig={clone.avatarConfig}
+                isOnline={clone.isOnline}
+                className="ring-4 ring-[#080811]"
+              />
+            </Link>
           </div>
 
           <Link
@@ -72,7 +85,12 @@ export function ProfileHeader() {
         <div className="flex items-start gap-3 flex-wrap mb-3">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-white">{user.displayName}</h2>
+              <Link
+                href={`/profile/${encodeURIComponent(user.username)}`}
+                className="text-lg font-bold text-white hover:text-[#7cb4ff]"
+              >
+                {user.displayName}
+              </Link>
               {user.isVerified && (
                 <span className="text-[#4f9fff] text-sm" title="Verified">✓</span>
               )}
@@ -86,9 +104,12 @@ export function ProfileHeader() {
           <div className="ml-auto flex min-w-0 items-center gap-2">
             <span className="text-lg">{moodConfig.emoji}</span>
             <div>
-              <p className="text-[13px] font-semibold text-white">
+              <Link
+                href={cloneChatHref}
+                className="text-[13px] font-semibold text-white hover:text-[#c4b5fd]"
+              >
                 {clone.name}
-              </p>
+              </Link>
               <p className="text-[11px]" style={{ color: moodConfig.color }}>
                 {moodConfig.label}
               </p>

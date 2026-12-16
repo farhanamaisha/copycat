@@ -11,6 +11,7 @@ import { Icons } from "@/components/common/Icons";
 import { ROUTES } from "@/constants";
 import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
 import { getConversations } from "@/services/api/message.api";
+import { useAuth } from "@/contexts/AuthContext";
 
 const NAV_ITEMS = [
   { id: "home", label: "Home", href: ROUTES.DASHBOARD, Icon: Icons.Home },
@@ -42,6 +43,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, clone, isLoading } = useCurrentUser();
+  const { logout } = useAuth();
   const { unreadCount } = useNotifications();
   const userId = user?.id;
   const [unreadMessageData, setUnreadMessageData] = useState<{
@@ -53,6 +55,15 @@ export function Sidebar() {
     unreadMessageData && unreadMessageData.userId === userId
       ? unreadMessageData.count
       : 0;
+
+  async function handleLogout() {
+    try {
+      await logout();
+      router.replace(ROUTES.SIGN_IN);
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
+  }
 
   useEffect(() => {
     if (!userId) return;
@@ -130,25 +141,40 @@ export function Sidebar() {
 ) : (
           <>
             <div className="flex items-center gap-3 mb-3">
-              <div className="relative">
-                <Avatar
-                  name={user?.displayName ?? "User"}
-                  src={user?.avatarUrl}
-                  size="sm"
-                />
-                <Avatar
-                  name={clone.name}
-                  size="xs"
-                  isClone
-                  cloneAvatarConfig={clone.avatarConfig}
-                  isOnline={clone.isOnline}
-                  className="absolute -bottom-1 -right-1 ring-2 ring-[#080811]"
-                />
+              <div className="flex shrink-0 items-center gap-1">
+                <Link
+                  href={user?.username ? `/profile/${encodeURIComponent(user.username)}` : ROUTES.PROFILE}
+                  aria-label="View your profile"
+                  className="block rounded-full"
+                >
+                  <Avatar
+                    name={user?.displayName ?? "User"}
+                    src={user?.avatarUrl}
+                    size="sm"
+                  />
+                </Link>
+                <Link
+                  href={user ? `/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}` : ROUTES.MESSAGES}
+                  aria-label={`Open ${clone.name} chat`}
+                  className="rounded-full"
+                >
+                  <Avatar
+                    name={clone.name}
+                    size="xs"
+                    isClone
+                    cloneAvatarConfig={clone.avatarConfig}
+                    isOnline={clone.isOnline}
+                    className="ring-2 ring-[#080811]"
+                  />
+                </Link>
               </div>
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold text-white truncate">
+                <Link
+                  href={user?.username ? `/profile/${encodeURIComponent(user.username)}` : ROUTES.PROFILE}
+                  className="block truncate text-[13px] font-semibold text-white hover:text-[#7cb4ff]"
+                >
                   {user?.displayName ?? "user"}
-                </p>
+                </Link>
                 <p className="text-[11px] text-white/40 truncate">
                   @{user?.username?? "user"}
                 </p>
@@ -157,7 +183,12 @@ export function Sidebar() {
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="text-white/40">Clone: {clone.name}</span>
+                <Link
+                  href={user ? `/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}` : ROUTES.MESSAGES}
+                  className="truncate text-white/40 hover:text-[#c4b5fd]"
+                >
+                  Clone: {clone.name}
+                </Link>
                 <span className="text-[#4f9fff] font-semibold">
                   Lv.{clone.level}
                 </span>
@@ -246,7 +277,7 @@ export function Sidebar() {
       {/* Logout */}
       <div className="px-3 py-4 border-t border-white/[0.06]">
         <button
-          onClick={() => router.push(ROUTES.SIGN_IN)}
+          onClick={() => void handleLogout()}
           className="group flex w-full items-center gap-3 px-3 py-2.5 rounded-[10px] text-[13px] font-medium text-white/30 hover:text-red-400 hover:bg-red-400/[0.06] transition-all duration-200"
         >
           <Icons.Logout
@@ -293,7 +324,7 @@ export function Sidebar() {
             type="button"
             onClick={() => {
               setShowMobileMore(false);
-              router.push(ROUTES.SIGN_IN);
+              void handleLogout();
             }}
             className="flex min-w-0 items-center gap-2 rounded-xl px-3 py-3 text-xs font-medium text-red-400/80 hover:bg-red-400/[0.06]"
           >

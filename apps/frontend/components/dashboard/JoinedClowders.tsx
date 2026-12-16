@@ -83,27 +83,33 @@ export function JoinedClowders() {
               key={clowder.id}
               className="flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3"
             >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#a78bfa]/10 text-lg">
-                {clowder.avatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={clowder.avatarUrl}
-                    alt=""
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  "🐾"
-                )}
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-white">
-                  {clowder.name}
+              <Link
+                href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+                className="flex min-w-0 flex-1 items-center gap-3"
+                aria-label={`Open ${clowder.name}`}
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#a78bfa]/10 text-lg">
+                  {clowder.avatarUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={clowder.avatarUrl}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    "🐾"
+                  )}
                 </span>
-                <span className="block truncate text-xs text-white/40">
-                  {clowder.membersCount} members
-                  {clowder.description ? ` · ${clowder.description}` : ""}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-semibold text-white">
+                    {clowder.name}
+                  </span>
+                  <span className="block truncate text-xs text-white/40">
+                    {clowder.membersCount} members
+                    {clowder.description ? ` · ${clowder.description}` : ""}
+                  </span>
                 </span>
-              </span>
+              </Link>
             </li>
           ))}
         </ul>

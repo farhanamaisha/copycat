@@ -68,17 +68,21 @@ function ClowderRow({ clowder }: { clowder: Clowder }) {
 
   return (
     <div className="group flex items-start gap-3 p-2.5 rounded-xl hover:bg-white/[0.03] transition-colors -mx-1">
-      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 border border-white/[0.08] flex items-center justify-center text-base shrink-0 overflow-hidden">
+      <Link
+        href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+        aria-label={`Open ${clowder.name}`}
+        className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 text-base"
+      >
         {clowder.avatarUrl ? (
           <img
             src={clowder.avatarUrl}
             alt=""
-            className="w-full h-full object-cover"
+            className="h-full w-full object-cover"
           />
         ) : (
           "🐾"
         )}
-      </div>
+      </Link>
 
       <div className="flex-1 min-w-0">
         <Link

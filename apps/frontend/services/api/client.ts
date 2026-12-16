@@ -4,8 +4,25 @@ if (!BASE_URL) {
   throw new Error("NEXT_PUBLIC_API_URL is not set");
 }
 
+let accessToken: string | null = null;
+let refreshRequest: Promise<string | null> | null = null;
+
+export function setAccessToken(token: string | null): void {
+  if (typeof window !== "undefined") {
+    accessToken = token;
+  }
+}
+
+function isAuthEndpoint(path: string): boolean {
+  return /^\/auth\/(login|refresh|logout)(?:\/|$)/.test(path);
+}
+
 async function parseResponse<T>(response: Response): Promise<T> {
   const text = await response.text();
+
+  if (!text && response.status === 204) {
+    return undefined as T;
+  }
 
   let json: unknown;
 
@@ -13,7 +30,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
     json = JSON.parse(text);
   } catch {
     throw new Error(
-      `Server error ${response.status}: ${text.slice(0, 150)}`
+      `Server error ${response.status}: ${text.slice(0, 150)}`,
     );
   }
 
@@ -51,91 +68,126 @@ export function extractApiErrorMessage(value: unknown): string | undefined {
   return undefined;
 }
 
-function getToken(): string | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
+async function renewAccessToken(): Promise<string | null> {
+  if (refreshRequest) return refreshRequest;
 
-  return localStorage.getItem("accessToken");
+  const pendingRequest = (async () => {
+    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+      credentials: "include",
+    });
+
+    if (response.status === 401 || response.status === 403) {
+      accessToken = null;
+      return null;
+    }
+
+    const result = await parseResponse<{ accessToken: string }>(response);
+    accessToken = result.accessToken;
+    return accessToken;
+  })();
+
+  refreshRequest = pendingRequest;
+
+  try {
+    return await pendingRequest;
+  } finally {
+    if (refreshRequest === pendingRequest) {
+      refreshRequest = null;
+    }
+  }
 }
 
-function buildHeaders(
-  extra?: Record<string, string>,
-  json = true,
-): Record<string, string> {
-  const headers: Record<string, string> = json
-    ? { "Content-Type": "application/json", ...extra }
-    : { ...extra };
+export async function apiFetch(
+  path: string,
+  options: RequestInit = {},
+): Promise<Response> {
+  const makeRequest = (token: string | null) => {
+    const headers = new Headers(options.headers);
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
 
-  const token = getToken();
+    return fetch(`${BASE_URL}${path}`, {
+      ...options,
+      headers,
+      credentials: "include",
+    });
+  };
 
-  if (token) {
-    headers["Authorization"] = `Bearer ${token}`;
+  const tokenAtRequest = accessToken;
+  const response = await makeRequest(tokenAtRequest);
+
+  if (response.status !== 401 || isAuthEndpoint(path)) {
+    return response;
   }
 
-  return headers;
+  if (accessToken && accessToken !== tokenAtRequest) {
+    return makeRequest(accessToken);
+  }
+
+  const renewedToken = await renewAccessToken();
+  if (!renewedToken) {
+    return response;
+  }
+
+  return makeRequest(renewedToken);
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return parseResponse<T>(await apiFetch(path, options));
 }
 
 export const apiClient = {
-  async get<T>(path: string): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`, {
-      method: "GET",
-      headers: buildHeaders(),
-    });
-
-    return parseResponse<T>(response);
+  get<T>(path: string): Promise<T> {
+    return request<T>(path, { method: "GET" });
   },
 
-  async post<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`, {
+  post<T>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, {
       method: "POST",
-      headers: buildHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-
-    return parseResponse<T>(response);
   },
 
-  async postFile<T>(path: string, file: File): Promise<T> {
+  postFile<T>(path: string, file: File): Promise<T> {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(`${BASE_URL}${path}`, {
+    return request<T>(path, {
       method: "POST",
-      headers: buildHeaders(undefined, false),
       body: formData,
     });
-
-    return parseResponse<T>(response);
   },
 
-  async patch<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`, {
+  patch<T>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, {
       method: "PATCH",
-      headers: buildHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-
-    return parseResponse<T>(response);
   },
 
-  async put<T>(path: string, body: unknown): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`, {
+  put<T>(path: string, body: unknown): Promise<T> {
+    return request<T>(path, {
       method: "PUT",
-      headers: buildHeaders(),
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-
-    return parseResponse<T>(response);
   },
 
-  async delete<T>(path: string, body?: unknown): Promise<T> {
-    const response = await fetch(`${BASE_URL}${path}`, {
+  delete<T>(path: string, body?: unknown): Promise<T> {
+    return request<T>(path, {
       method: "DELETE",
-      headers: buildHeaders(),
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          }),
     });
-
-    return parseResponse<T>(response);
   },
 };

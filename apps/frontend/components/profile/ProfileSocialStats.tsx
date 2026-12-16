@@ -159,8 +159,10 @@ export function ProfileSocialStats({
             ) : (
               <div className="space-y-2">
                 {clowders.map((clowder) => (
-                  <div
+                  <Link
                     key={clowder.id}
+                    href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+                    aria-label={`Open ${clowder.name}`}
                     className="flex items-center gap-3 rounded-lg bg-white/[0.03] p-3"
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#a78bfa]/10">
@@ -177,7 +179,7 @@ export function ProfileSocialStats({
                     <span className="shrink-0 text-xs text-white/40">
                       {formatNumber(clowder.membersCount)} members
                     </span>
-                  </div>
+                  </Link>
                 ))}
                 <Link
                   href="/clowders"

@@ -6,7 +6,14 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { getUserByUsername, getCurrentUser } from "@/services/api/user.api";
 import { getUserClowders } from "@/services/api/clowder.api";
-import { getUserPosts, reactToPost, type BackendPost } from "@/services/api/feed.api";
+import {
+  deletePost,
+  getUserPosts,
+  reactToPost,
+  applyPostReaction,
+  optimisticallyApplyPostReaction,
+  type BackendPost,
+} from "@/services/api/feed.api";
 import {
   followUser,
   unfollowUser,
@@ -351,55 +358,49 @@ export default function UserProfilePage() {
     postId: string,
     type: ReactionType,
   ) {
+    const previousPost = profilePosts.find((post) => post.id === postId);
+    if (!previousPost) return;
+
+    setProfilePosts((posts) =>
+      posts.map((post) =>
+        post.id === postId
+          ? optimisticallyApplyPostReaction(post, type)
+          : post,
+      ),
+    );
+
     try {
       setPostReactionError(null);
       const result = await reactToPost(postId, type);
 
       setProfilePosts((posts) =>
-        posts.map((post) => {
-          if (post.id !== postId) return post;
-
-          const previousType = post.reactions.find(
-            (reaction) => reaction.hasReacted,
-          )?.type;
-          const sameReaction = previousType === type;
-          const reactions = post.reactions
-            .map((reaction) => {
-              const isSelectedType = reaction.type === type;
-              let count = reaction.count;
-
-              if (reaction.type === previousType) count -= 1;
-              if (result.liked && isSelectedType) count += 1;
-
-              return {
-                ...reaction,
-                count,
-                hasReacted: result.liked && isSelectedType,
-              };
-            })
-            .filter((reaction) => reaction.count > 0);
-
-          if (
-            result.liked &&
-            !sameReaction &&
-            !reactions.some((reaction) => reaction.type === type)
-          ) {
-            reactions.push({ type, count: 1, hasReacted: true });
-          }
-
-          return {
-            ...post,
-            reactions,
-            likesCount: result.likesCount,
-            isLiked: result.liked,
-          };
-        }),
+        posts.map((post) =>
+          post.id === postId
+            ? applyPostReaction(previousPost, type, result)
+            : post,
+        ),
       );
     } catch (reactionError) {
+      setProfilePosts((posts) =>
+        posts.map((post) => (post.id === postId ? previousPost : post)),
+      );
       setPostReactionError(
         reactionError instanceof Error
           ? reactionError.message
           : "Could not react to this post.",
+      );
+    }
+  }
+
+  async function handleDeletePost(postId: string) {
+    try {
+      await deletePost(postId);
+      setProfilePosts((posts) => posts.filter((post) => post.id !== postId));
+    } catch (deleteError) {
+      setTabError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete post.",
       );
     }
   }
@@ -511,20 +512,34 @@ export default function UserProfilePage() {
         <div className="px-3 pb-5 sm:px-6">
           <div className="flex items-end justify-between -mt-10 mb-4">
             <div className="flex items-end gap-3">
-              <Avatar
-                name={user.displayName || user.username || "U"}
-                src={user.avatarUrl}
-                size="xl"
-                className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
-              />
+              <Link
+                href={`/profile/${encodeURIComponent(user.username)}`}
+                aria-label={`View ${user.displayName || user.username}'s profile`}
+                className="rounded-full"
+              >
+                <Avatar
+                  name={user.displayName || user.username || "U"}
+                  src={user.avatarUrl}
+                  size="xl"
+                  className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
+                />
+              </Link>
 
-              <Avatar
-                name={clone?.name || "Clone"}
-                cloneAvatarConfig={clone?.avatarConfig}
-                isClone
-                size="md"
-                className="mb-1 border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
-              />
+              {clone && (
+                <Link
+                  href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                  aria-label={`Open ${clone.name} chat`}
+                  className="mb-1 rounded-full"
+                >
+                  <Avatar
+                    name={clone.name}
+                    cloneAvatarConfig={clone.avatarConfig}
+                    isClone
+                    size="md"
+                    className="border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
+                  />
+                </Link>
+              )}
             </div>
 
             <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
@@ -581,9 +596,12 @@ export default function UserProfilePage() {
           <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-white">
+                <Link
+                  href={`/profile/${encodeURIComponent(user.username)}`}
+                  className="text-xl font-bold text-white hover:text-[#7cb4ff]"
+                >
                   {user.displayName || user.username}
-                </h2>
+                </Link>
 
                 {user.isVerified && (
                   <span className="text-[#4f9fff] text-sm" title="Verified">
@@ -598,26 +616,36 @@ export default function UserProfilePage() {
                 )}
               </div>
 
-              <p className="text-[13px] text-white/40">@{user.username}</p>
+              <Link
+                href={`/profile/${encodeURIComponent(user.username)}`}
+                className="text-[13px] text-white/40 hover:text-white/70"
+              >
+                @{user.username}
+              </Link>
             </div>
 
-            <div className="flex items-center gap-2">
-              <Avatar
-                name={clone?.name || "Clone"}
-                cloneAvatarConfig={clone?.avatarConfig}
-                isClone
-                size="sm"
-              />
-
-              <div>
-                <p className="text-[13px] font-semibold text-white">
-                  {clone?.name || "No Clone"}
-                </p>
-                <p className="text-[11px] text-[#4f9fff]">
-                  Clone{clone?.level ? ` · Lv.${clone.level}` : ""}
-                </p>
-              </div>
-            </div>
+            {clone && (
+              <Link
+                href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                className="flex items-center gap-2 rounded-lg"
+                aria-label={`Open ${clone.name} chat`}
+              >
+                <Avatar
+                  name={clone.name}
+                  cloneAvatarConfig={clone.avatarConfig}
+                  isClone
+                  size="sm"
+                />
+                <span>
+                  <span className="block text-[13px] font-semibold text-white">
+                    {clone.name}
+                  </span>
+                  <span className="block text-[11px] text-[#4f9fff]">
+                    Clone{clone.level ? ` · Lv.${clone.level}` : ""}
+                  </span>
+                </span>
+              </Link>
+            )}
           </div>
 
           <p className="text-[13px] text-white/55 leading-relaxed mb-4">
@@ -695,10 +723,8 @@ export default function UserProfilePage() {
                 <PostCard
                   key={post.id}
                   post={post}
-                  onLike={(postId) =>
-                    handleProfilePostReaction(postId, "❤️")
-                  }
                   onReaction={handleProfilePostReaction}
+                  onDelete={isOwnProfile ? handleDeletePost : undefined}
                 />
               ))
             ) : (

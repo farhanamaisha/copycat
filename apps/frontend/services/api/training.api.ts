@@ -1,6 +1,6 @@
 // apps/frontend/services/api/training.api.ts
 
-import { extractApiErrorMessage } from "./client";
+import { apiFetch, extractApiErrorMessage } from "./client";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -8,24 +8,14 @@ if (!BASE_URL) {
   throw new Error("NEXT_PUBLIC_API_URL is not set.");
 }
 
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("accessToken");
-}
-
 async function request<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getToken();
-
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await apiFetch(path, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      ...(token
-        ? { Authorization: `Bearer ${token}` }
-        : {}),
       ...options.headers,
     },
   });

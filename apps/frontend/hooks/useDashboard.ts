@@ -252,12 +252,13 @@ export function useSuggestions() {
 
 export function useCloneWidget() {
   const [isOpen, setIsOpen] = useState(false);
-  const { clone } = useCurrentUser();
+  const { clone, isLoading } = useCurrentUser();
 
   return {
     isOpen,
     setIsOpen,
     currentThought: clone?.recentActivity?.[0]?.description ?? null,
     clone,
+    isLoading,
   };
 }

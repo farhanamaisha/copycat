@@ -16,6 +16,7 @@ import * as crypto from 'crypto';
 
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { REFRESH_TOKEN_TTL_MS } from './auth-cookie.util';
 
 @Injectable()
 export class AuthService {
@@ -288,13 +289,79 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    return this.createToken(
-      user.id,
-      user.email,
-      user.username,
-      user.displayName,
-      user.avatarUrl,
-    );
+    const now = new Date();
+    await this.prisma.session.deleteMany({
+      where: {
+        userId: user.id,
+        expiresAt: { lte: now },
+      },
+    });
+
+    const refreshToken = crypto.randomBytes(32).toString('base64url');
+    const session = await this.prisma.session.create({
+      data: {
+        userId: user.id,
+        refreshToken: this.hashRefreshToken(refreshToken),
+        expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
+      },
+    });
+
+    return {
+      accessToken: this.createAccessToken(user, session.id),
+      refreshToken,
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        displayName: user.displayName || user.username,
+        avatarUrl: user.avatarUrl || null,
+      },
+    };
+  }
+
+  async refresh(refreshToken: string | undefined) {
+    if (!refreshToken) {
+      throw new UnauthorizedException('Refresh session is missing or expired.');
+    }
+
+    const now = new Date();
+    const tokenHash = this.hashRefreshToken(refreshToken);
+    const session = await this.prisma.session.findUnique({
+      where: { refreshToken: tokenHash },
+      include: { user: true },
+    });
+
+    if (!session || session.expiresAt <= now) {
+      throw new UnauthorizedException('Refresh session is missing or expired.');
+    }
+
+    const updated = await this.prisma.session.updateMany({
+      where: {
+        id: session.id,
+        refreshToken: tokenHash,
+        expiresAt: { gt: now },
+      },
+      data: {
+        expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
+      },
+    });
+
+    if (updated.count !== 1) {
+      throw new UnauthorizedException('Refresh session is missing or expired.');
+    }
+
+    return {
+      accessToken: this.createAccessToken(session.user, session.id),
+      refreshToken,
+    };
+  }
+
+  async logout(refreshToken: string | undefined) {
+    if (!refreshToken) return;
+
+    await this.prisma.session.deleteMany({
+      where: { refreshToken: this.hashRefreshToken(refreshToken) },
+    });
   }
 
   // =====================================
@@ -309,28 +376,23 @@ export class AuthService {
   // JWT
   // =====================================
 
-  private createToken(
-    id: string,
-    email: string,
-    username: string,
-    displayName: string | null,
-    avatarUrl: string | null,
-  ) {
-    return {
-      accessToken: this.jwtService.sign({
-        sub: id,
+  private hashRefreshToken(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
 
-        email,
-        username,
-      }),
-
-      user: {
-        id,
-        email,
-        username,
-        displayName: displayName || username,
-        avatarUrl: avatarUrl || null,
-      },
-    };
+  private createAccessToken(
+    user: {
+      id: string;
+      email: string;
+      username: string;
+    },
+    sessionId: string,
+  ): string {
+    return this.jwtService.sign({
+      sub: user.id,
+      email: user.email,
+      username: user.username,
+      sid: sessionId,
+    });
   }
 }

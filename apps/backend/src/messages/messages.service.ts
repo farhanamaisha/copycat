@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -117,6 +118,7 @@ export class MessagesService {
       conversationId,
       senderId: message.senderId,
       senderName: message.sender.displayName || message.sender.username,
+      senderUsername: message.sender.username,
       senderAvatar: message.sender.avatarUrl,
       content: message.content,
       type: 'text',
@@ -202,6 +204,7 @@ export class MessagesService {
       conversationId: conversation.id,
       senderId: message.senderId,
       senderName: message.sender.displayName || message.sender.username,
+      senderUsername: message.sender.username,
       senderAvatar: message.sender.avatarUrl,
       content: message.content,
       type: 'text',
@@ -212,6 +215,43 @@ export class MessagesService {
       createdAt: message.createdAt.toISOString(),
       updatedAt: message.updatedAt.toISOString(),
     };
+  }
+
+  async deleteMessage(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+  ) {
+    const conversation = await this.prisma.directConversation.findFirst({
+      where: {
+        id: conversationId,
+        OR: [{ userAId: userId }, { userBId: userId }],
+      },
+      select: { id: true },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    const message = await this.prisma.message.findFirst({
+      where: { id: messageId, conversationId },
+      select: { id: true, senderId: true },
+    });
+
+    if (!message) {
+      throw new NotFoundException('Message not found.');
+    }
+
+    if (message.senderId !== userId) {
+      throw new ForbiddenException('You can only delete your own messages.');
+    }
+
+    await this.prisma.message.delete({
+      where: { id: messageId },
+    });
+
+    return { success: true };
   }
 
   private async findOrCreateConversation(userId: string, otherUserId: string) {

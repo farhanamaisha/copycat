@@ -167,4 +167,19 @@ export class NotificationsController {
       data: result,
     };
   }
+
+  @Delete()
+  async deleteAllNotifications(
+    @Req() req: RequestWithUser,
+  ) {
+    const result =
+      await this.notificationsService.deleteAllNotifications(
+        req.user.userId,
+      );
+
+    return {
+      success: true,
+      data: result,
+    };
+  }
 }

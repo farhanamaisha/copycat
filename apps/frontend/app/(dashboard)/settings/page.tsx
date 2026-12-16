@@ -216,7 +216,12 @@ export default function SettingsPage() {
   }
 
   async function handleRemoveAvatar() {
-    if (avatarBusy) return;
+    if (
+      avatarBusy ||
+      !window.confirm("Remove your profile picture? This cannot be undone.")
+    ) {
+      return;
+    }
 
     setAvatarBusy(true);
     setSaved(false);

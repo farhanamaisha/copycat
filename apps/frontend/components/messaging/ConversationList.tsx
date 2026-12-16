@@ -123,6 +123,12 @@ function ConversationItem({
             isClone
             cloneAvatarConfig={conv.cloneAvatarConfig}
           />
+        ) : !isGroup ? (
+          <Avatar
+            name={displayName}
+            src={conv.participants[0]?.avatarUrl}
+            size="md"
+          />
         ) : (
           <div className={cn(
             "w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold border",

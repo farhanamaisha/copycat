@@ -11,15 +11,27 @@ import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
 import { createPost } from "@/services/api/feed.api";
 import { ROUTES } from "@/constants";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function Topbar() {
-  const { user, clone } = useCurrentUser();
+  const { user, clone, isLoading } = useCurrentUser();
+  const { logout } = useAuth();
   const { unreadCount } = useNotifications();
   const [showPostModal, setShowPostModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const userRef = useRef<HTMLDivElement | null>(null);
+
+  async function handleLogout() {
+    setShowUserMenu(false);
+    try {
+      await logout();
+      window.location.assign(ROUTES.SIGN_IN);
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
+  }
 
   async function handleCreatePost(data: {
     content: string;
@@ -108,32 +120,68 @@ export function Topbar() {
 
         {/* User menu */}
         <div ref={userRef} className="relative">
-          <button
-            onClick={() => {
-              setShowUserMenu((v: boolean) => !v);
-              setShowNotifications(false);
-            }}
-            className="flex items-center gap-2 pl-1 pr-2.5 h-8 rounded-[9px] hover:bg-white/[0.06] transition-all"
-          >
-            <div className="relative">
-              <Avatar
-                name={user?.displayName ?? "Me"}
-                src={user?.avatarUrl}
-                size="xs"
-              />
-              <Avatar
-                name={clone?.name ?? "Clone"}
-                isClone
-                cloneAvatarConfig={clone?.avatarConfig}
-                size="xs"
-                isOnline={clone?.isOnline}
-                className="absolute -bottom-1.5 -right-1.5 scale-75 ring-2 ring-[#080811]"
-              />
+          <div className="flex items-center gap-2 pl-1 pr-2.5 h-8 rounded-[9px] hover:bg-white/[0.06] transition-all">
+            <div className="flex items-center gap-1">
+              <Link
+                href={
+                  user?.username
+                    ? `/profile/${encodeURIComponent(user.username)}`
+                    : ROUTES.PROFILE
+                }
+                aria-label="View your profile"
+                className="block rounded-full"
+              >
+                <Avatar
+                  name={user?.displayName ?? "Me"}
+                  src={user?.avatarUrl}
+                  size="xs"
+                />
+              </Link>
+              {isLoading ? (
+                <span
+                  role="status"
+                  aria-label="Loading Clone avatar"
+                  className="absolute -bottom-1.5 -right-1.5 h-6 w-6 animate-pulse rounded-full border-2 border-[#080811] bg-white/10"
+                />
+              ) : (
+                <Link
+                  href={
+                    user
+                      ? `/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`
+                      : ROUTES.MESSAGES
+                  }
+                  aria-label={`Open ${clone?.name ?? "Clone"} chat`}
+                  className="rounded-full"
+                >
+                  <Avatar
+                    name={clone?.name ?? "Clone"}
+                    isClone
+                    cloneAvatarConfig={clone?.avatarConfig}
+                    size="xs"
+                    isOnline={clone?.isOnline}
+                    className="scale-75 ring-2 ring-[#080811]"
+                  />
+                </Link>
+              )}
             </div>
-            <span className="hidden sm:block text-[12px] font-medium text-white/70 max-w-[80px] truncate">
-              {user?.displayName}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowUserMenu((v: boolean) => !v);
+                setShowNotifications(false);
+              }}
+              aria-label="Open account menu"
+              aria-expanded={showUserMenu}
+              className="h-full rounded-[9px] text-left text-white/60 hover:text-white"
+            >
+              <span className="hidden max-w-[80px] truncate text-[12px] font-medium text-white/70 sm:block">
+                {user?.displayName}
+              </span>
+              <span className="text-lg leading-none sm:hidden" aria-hidden="true">
+                ⋯
+              </span>
+            </button>
+          </div>
 
           {showUserMenu && (
             <div className="absolute top-10 right-0 w-[200px] z-50 rounded-xl border border-white/[0.08] bg-[#0a0a14]/98 backdrop-blur-xl overflow-hidden shadow-[0_16px_48px_rgba(0,0,0,0.5)] animate-in slide-in-from-top-2 fade-in duration-200">
@@ -157,13 +205,13 @@ export function Topbar() {
                   </Link>
                 ))}
                 <div className="my-1 border-t border-white/[0.06]" />
-                <Link
-                  href={ROUTES.SIGN_IN}
-                  className="flex items-center px-3 py-2 rounded-lg text-[13px] text-red-400/70 hover:text-red-400 hover:bg-red-400/[0.06] transition-all"
-                  onClick={() => setShowUserMenu(false)}
+                <button
+                  type="button"
+                  className="flex w-full items-center px-3 py-2 rounded-lg text-[13px] text-red-400/70 hover:text-red-400 hover:bg-red-400/[0.06] transition-all"
+                  onClick={() => void handleLogout()}
                 >
                   Log out
-                </Link>
+                </button>
               </div>
             </div>
           )}

@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import {
@@ -23,6 +24,7 @@ import {
   getMessages,
   openConversation,
   sendMessage,
+  deleteDirectMessage,
   type Conversation as DirectConversation,
   type DirectMessage,
 } from "@/services/api/message.api";
@@ -37,7 +39,9 @@ interface ConversationItem {
   avatarUrl: string | null;
   cloneAvatarConfig?: string | null;
   participantId?: string;
+  participantUsername?: string;
   cloneOwnerId?: string;
+  ownerUsername?: string;
   ownerName?: string;
   isOwnClone?: boolean;
   lastMessage: string | null;
@@ -49,6 +53,7 @@ interface VisibleMessage {
   id: string;
   senderId: string;
   senderName: string;
+  senderUsername: string;
   senderAvatar: string | null;
   senderCloneAvatarConfig?: string | null;
   content: string;
@@ -92,6 +97,7 @@ function mapDirectConversation(
       conversation.participant.username,
     avatarUrl: conversation.participant.avatarUrl ?? null,
     participantId: conversation.participant.id,
+    participantUsername: conversation.participant.username,
     lastMessage: conversation.lastMessage?.content ?? null,
     lastTime: conversation.lastMessage?.createdAt ?? null,
     unreadCount: conversation.unreadCount,
@@ -108,6 +114,7 @@ function mapCloneConversation(
     avatarUrl: conversation.cloneAvatarUrl ?? null,
     cloneAvatarConfig: conversation.cloneAvatarConfig ?? null,
     cloneOwnerId: conversation.cloneOwnerId,
+    ownerUsername: conversation.ownerUsername,
     ownerName: conversation.ownerName,
     isOwnClone: conversation.isOwnClone,
     lastMessage: conversation.lastMessage,
@@ -124,6 +131,7 @@ function createOwnCloneConversation(
   },
   userId: string,
   userName: string,
+  userUsername: string,
 ): ConversationItem {
   return {
     id: `clone:${userId}`,
@@ -132,6 +140,7 @@ function createOwnCloneConversation(
     avatarUrl: clone.avatarUrl ?? null,
     cloneAvatarConfig: clone.avatarConfig ?? null,
     cloneOwnerId: userId,
+    ownerUsername: userUsername,
     ownerName: userName,
     isOwnClone: true,
     lastMessage: null,
@@ -148,6 +157,7 @@ function mapDirectMessage(
     id: message.id,
     senderId: message.senderId,
     senderName: message.senderName,
+    senderUsername: message.senderUsername,
     senderAvatar: message.senderAvatar,
     content: message.content,
     createdAt: message.createdAt,
@@ -179,6 +189,9 @@ function mapCloneMessages(
       senderName: isMine
         ? currentUser.displayName || currentUser.username
         : conversation.name,
+      senderUsername: isMine
+        ? currentUser.username
+        : conversation.ownerUsername ?? "",
       senderAvatar: isMine
         ? currentUser.avatarUrl ?? null
         : null,
@@ -269,6 +282,7 @@ function MessagesContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -320,6 +334,7 @@ function MessagesContent() {
           clone,
           user.id,
           user.displayName || user.username,
+          user.username,
         );
         const currentOwnClone = cloneItems.find(
           (item) => item.cloneOwnerId === user.id,
@@ -330,6 +345,7 @@ function MessagesContent() {
             avatarUrl: ownClone.avatarUrl,
             cloneAvatarConfig: ownClone.cloneAvatarConfig,
             ownerName: ownClone.ownerName,
+            ownerUsername: ownClone.ownerUsername,
             isOwnClone: true,
           });
         } else {
@@ -356,6 +372,7 @@ function MessagesContent() {
           avatarUrl: remoteClone.avatarUrl ?? null,
           cloneAvatarConfig: remoteClone.avatarConfig ?? null,
           cloneOwnerId: owner.id,
+          ownerUsername: owner.username,
           ownerName: owner.displayName || owner.username,
           isOwnClone: owner.id === user.id,
           lastMessage: null,
@@ -551,6 +568,7 @@ function MessagesContent() {
             clone,
             user.id,
             user.displayName || user.username,
+            user.username,
           );
           const existingOwn = freshClones.find(
             (item) => item.cloneOwnerId === user.id,
@@ -561,6 +579,7 @@ function MessagesContent() {
               avatarUrl: ownClone.avatarUrl,
               cloneAvatarConfig: ownClone.cloneAvatarConfig,
               ownerName: ownClone.ownerName,
+              ownerUsername: ownClone.ownerUsername,
               isOwnClone: true,
             });
           } else {
@@ -644,6 +663,7 @@ function MessagesContent() {
     ) {
       return;
     }
+
     if (!user) {
       setError("Sign in to send messages.");
       return;
@@ -669,6 +689,7 @@ function MessagesContent() {
             id: response.data.userMessage.id,
             senderId: user.id,
             senderName: user.displayName || user.username,
+            senderUsername: user.username,
             senderAvatar: user.avatarUrl ?? null,
             content: response.data.userMessage.content,
             createdAt: response.data.userMessage.createdAt,
@@ -679,6 +700,7 @@ function MessagesContent() {
             id: response.data.cloneMessage.id,
             senderId: response.data.cloneId,
             senderName: selected.name,
+            senderUsername: selected.ownerUsername ?? "",
             senderAvatar: selected.avatarUrl,
             content: response.data.cloneMessage.content,
             createdAt: response.data.cloneMessage.createdAt,
@@ -751,6 +773,53 @@ function MessagesContent() {
     }
   }
 
+  async function handleDeleteMessage(message: VisibleMessage) {
+    if (
+      !active ||
+      active.type !== "direct" ||
+      !message.isMine ||
+      deletingMessageId
+    ) {
+      return;
+    }
+    if (!window.confirm("Delete this message? This cannot be undone.")) return;
+
+    setDeletingMessageId(message.id);
+    setError(null);
+    try {
+      await deleteDirectMessage(active.id, message.id);
+      const remainingMessages = currentMessages.filter(
+        (item) => item.id !== message.id,
+      );
+      setMessages((current) => ({
+        ...current,
+        [active.id]: (current[active.id] ?? []).filter(
+          (item) => item.id !== message.id,
+        ),
+      }));
+      const latestMessage = remainingMessages[remainingMessages.length - 1];
+      setConversations((current) =>
+        current.map((conversation) =>
+          conversation.id === active.id
+            ? {
+                ...conversation,
+                lastMessage: latestMessage?.content ?? null,
+                lastTime: latestMessage?.createdAt ?? null,
+              }
+            : conversation,
+        ),
+      );
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete the message.",
+      );
+    } finally {
+      setDeletingMessageId(null);
+    }
+  }
+
   if (profileLoading || isLoading) {
     return (
       <div className="flex h-[calc(100dvh-56px)] items-center justify-center text-sm text-white/40">
@@ -788,23 +857,55 @@ function MessagesContent() {
 
         <div className="flex-1 divide-y divide-white/[0.03] overflow-y-auto">
           {filteredConversations.map((conversation) => (
-            <button
+            <div
               key={conversation.id}
-              onClick={() => selectConversation(conversation.id)}
-              disabled={isSending}
               className={cn(
-                "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03] disabled:cursor-not-allowed disabled:opacity-60",
+                "flex w-full items-center gap-3 px-4 py-3.5 transition-colors hover:bg-white/[0.03]",
                 activeId === conversation.id && "bg-[#4f9fff]/[0.08]",
               )}
             >
-              <Avatar
-                src={conversation.avatarUrl}
-                name={conversation.name}
-                size="md"
-                isClone={conversation.type === "clone"}
-                cloneAvatarConfig={conversation.cloneAvatarConfig}
-              />
-              <span className="min-w-0 flex-1">
+              {conversation.type === "direct" &&
+              conversation.participantUsername ? (
+                <Link
+                  href={`/profile/${encodeURIComponent(conversation.participantUsername)}`}
+                  aria-label={`View ${conversation.name}'s profile`}
+                  className="shrink-0 rounded-full"
+                >
+                  <Avatar
+                    src={conversation.avatarUrl}
+                    name={conversation.name}
+                    size="md"
+                  />
+                </Link>
+              ) : conversation.ownerUsername ? (
+                <Link
+                  href={`/profile/${encodeURIComponent(conversation.ownerUsername)}`}
+                  aria-label={`View ${conversation.ownerName ?? conversation.name}'s profile`}
+                  className="shrink-0 rounded-full"
+                >
+                  <Avatar
+                    src={conversation.avatarUrl}
+                    name={conversation.name}
+                    size="md"
+                    isClone
+                    cloneAvatarConfig={conversation.cloneAvatarConfig}
+                  />
+                </Link>
+              ) : (
+                <Avatar
+                  src={conversation.avatarUrl}
+                  name={conversation.name}
+                  size="md"
+                  isClone={conversation.type === "clone"}
+                  cloneAvatarConfig={conversation.cloneAvatarConfig}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => selectConversation(conversation.id)}
+                disabled={isSending}
+                className="min-w-0 flex-1 text-left disabled:cursor-not-allowed disabled:opacity-60"
+              >
                 <span className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-white">
                     {conversation.name}
@@ -836,8 +937,8 @@ function MessagesContent() {
                       {conversation.lastMessage}
                     </span>
                   )}
-              </span>
-            </button>
+              </button>
+            </div>
           ))}
           {filteredConversations.length === 0 && !error && (
             <p className="px-4 py-10 text-center text-[12px] text-white/35">
@@ -867,17 +968,42 @@ function MessagesContent() {
               >
                 Back
               </button>
-              <Avatar
-                src={active.avatarUrl}
-                name={active.name}
-                size="sm"
-                isClone={active.type === "clone"}
-                cloneAvatarConfig={active.cloneAvatarConfig}
-              />
+              {(active.participantUsername || active.ownerUsername) ? (
+                <Link
+                  href={`/profile/${encodeURIComponent(active.participantUsername ?? active.ownerUsername ?? "")}`}
+                  aria-label={`View ${active.type === "clone" ? active.ownerName ?? active.name : active.name}'s profile`}
+                  className="shrink-0 rounded-full"
+                >
+                  <Avatar
+                    src={active.avatarUrl}
+                    name={active.name}
+                    size="sm"
+                    isClone={active.type === "clone"}
+                    cloneAvatarConfig={active.cloneAvatarConfig}
+                  />
+                </Link>
+              ) : (
+                <Avatar
+                  src={active.avatarUrl}
+                  name={active.name}
+                  size="sm"
+                  isClone={active.type === "clone"}
+                  cloneAvatarConfig={active.cloneAvatarConfig}
+                />
+              )}
               <div className="min-w-0">
-                <h2 className="truncate text-[14px] font-semibold text-white">
-                  {active.name}
-                </h2>
+                {active.participantUsername || active.ownerUsername ? (
+                  <Link
+                    href={`/profile/${encodeURIComponent(active.participantUsername ?? active.ownerUsername ?? "")}`}
+                    className="block truncate text-[14px] font-semibold text-white hover:text-[#7cb4ff]"
+                  >
+                    {active.name}
+                  </Link>
+                ) : (
+                  <h2 className="truncate text-[14px] font-semibold text-white">
+                    {active.name}
+                  </h2>
+                )}
                 <p className="truncate text-[11px] text-white/35">
                   {active.type === "clone"
                     ? active.isOwnClone
@@ -936,20 +1062,39 @@ function MessagesContent() {
                     )}
                   >
                     {!message.isMine && (
-                      <Avatar
-                        src={message.senderAvatar}
-                        name={message.senderName}
-                        size="xs"
-                        isClone={active.type === "clone"}
-                        cloneAvatarConfig={
-                          message.senderCloneAvatarConfig ??
-                          active.cloneAvatarConfig
-                        }
-                      />
+                      message.senderUsername ? (
+                        <Link
+                          href={`/profile/${encodeURIComponent(message.senderUsername)}`}
+                          aria-label={`View ${message.senderName}'s profile`}
+                          className="shrink-0 rounded-full"
+                        >
+                          <Avatar
+                            src={message.senderAvatar}
+                            name={message.senderName}
+                            size="xs"
+                            isClone={active.type === "clone"}
+                            cloneAvatarConfig={
+                              message.senderCloneAvatarConfig ??
+                              active.cloneAvatarConfig
+                            }
+                          />
+                        </Link>
+                      ) : (
+                        <Avatar
+                          src={message.senderAvatar}
+                          name={message.senderName}
+                          size="xs"
+                          isClone={active.type === "clone"}
+                          cloneAvatarConfig={
+                            message.senderCloneAvatarConfig ??
+                            active.cloneAvatarConfig
+                          }
+                        />
+                      )
                     )}
                     <div
                       className={cn(
-                        "max-w-[85%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed sm:max-w-[75%]",
+                        "group relative max-w-[85%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed sm:max-w-[75%]",
                         message.isMine
                           ? "rounded-br-sm bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] text-white"
                           : "rounded-bl-sm border border-white/[0.08] bg-white/[0.06] text-white/80",
@@ -964,6 +1109,18 @@ function MessagesContent() {
                           </span>
                         )}
                       </p>
+                      {active.type === "direct" && message.isMine && (
+                        <button
+                          type="button"
+                          aria-label="Delete message"
+                          title="Delete message"
+                          disabled={deletingMessageId === message.id}
+                          onClick={() => void handleDeleteMessage(message)}
+                          className="absolute -top-2 -right-2 flex h-6 w-6 items-center justify-center rounded-full border border-white/10 bg-[#151522] text-[11px] text-white/50 transition hover:text-red-300 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 disabled:opacity-50"
+                        >
+                          {deletingMessageId === message.id ? "…" : "✕"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))

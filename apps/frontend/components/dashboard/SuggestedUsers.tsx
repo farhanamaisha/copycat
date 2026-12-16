@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
 import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
 import { formatNumber } from "@/lib/utils";
@@ -21,9 +22,12 @@ export function SuggestedUsers() {
         <p className="text-[11px] font-semibold tracking-widest uppercase text-white/30">
           Suggested Users
         </p>
-        <button className="text-[11px] text-[#4f9fff] hover:text-[#7cb4ff] transition-colors">
+        <Link
+          href="/explore"
+          className="text-[11px] text-[#4f9fff] hover:text-[#7cb4ff] transition-colors"
+        >
           See all
-        </button>
+        </Link>
       </div>
 
       <div className="space-y-3">
@@ -77,13 +81,22 @@ function SuggestedUserRow({ user }: { user: SearchedUser }) {
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Avatar name={displayName} src={user.avatarUrl ?? undefined} size="sm" />
+      <Link
+        href={`/profile/${encodeURIComponent(user.username)}`}
+        aria-label={`View ${displayName}'s profile`}
+        className="shrink-0 rounded-full"
+      >
+        <Avatar name={displayName} src={user.avatarUrl ?? undefined} size="sm" />
+      </Link>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1">
-          <p className="text-[13px] font-medium text-white truncate">
+          <Link
+            href={`/profile/${encodeURIComponent(user.username)}`}
+            className="truncate text-[13px] font-medium text-white hover:text-[#7cb4ff]"
+          >
             {displayName}
-          </p>
+          </Link>
 
           {user.isVerified && (
             <span className="text-[#4f9fff] text-[10px] shrink-0">✓</span>
@@ -93,6 +106,21 @@ function SuggestedUserRow({ user }: { user: SearchedUser }) {
         <p className="text-[11px] text-white/35">
           {formatNumber(followersCount)} followers
         </p>
+        {user.clone && (
+          <Link
+            href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+            className="mt-1 inline-flex items-center gap-1.5 text-[10px] text-white/40 hover:text-[#c4b5fd]"
+            aria-label={`Open ${user.clone.name} chat`}
+          >
+            <Avatar
+              name={user.clone.name}
+              cloneAvatarConfig={user.clone.avatarConfig}
+              isClone
+              size="xs"
+            />
+            {user.clone.name}
+          </Link>
+        )}
       </div>
 
       {isFollowing ? (

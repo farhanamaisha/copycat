@@ -3,7 +3,12 @@
 
 import { chatWithClone } from "@/services/api/ai.api";
 import { getChatHistory } from "@/services/api/clone.api";
-import { useState, useEffect, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  type PointerEvent,
+} from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { CLONE_MOODS } from "@/constants";
@@ -17,13 +22,67 @@ interface ChatMessageType {
   text: string;
 }
 
+interface WidgetPosition {
+  left: number;
+  top: number;
+}
+
+interface WidgetDrag {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startLeft: number;
+  startTop: number;
+  width: number;
+  height: number;
+  moved: boolean;
+}
+
+const WIDGET_EDGE_GAP = 8;
+
+function clampWidgetPosition(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): WidgetPosition {
+  const maxLeft = Math.max(
+    WIDGET_EDGE_GAP,
+    window.innerWidth - width - WIDGET_EDGE_GAP,
+  );
+  const maxTop = Math.max(
+    WIDGET_EDGE_GAP,
+    window.innerHeight - height - WIDGET_EDGE_GAP,
+  );
+
+  return {
+    left: Math.min(Math.max(WIDGET_EDGE_GAP, left), maxLeft),
+    top: Math.min(Math.max(WIDGET_EDGE_GAP, top), maxTop),
+  };
+}
+
 export function FloatingCloneWidget() {
-  const { isOpen, setIsOpen, currentThought, clone } = useCloneWidget();
+  const {
+    isOpen,
+    setIsOpen,
+    currentThought,
+    clone,
+    isLoading,
+  } = useCloneWidget();
   const { user } = useAuth();
 
   const [showThought, setShowThought] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
   const thoughtRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [widgetPosition, setWidgetPosition] = useState<WidgetPosition | null>(
+    null,
+  );
+  const [isDragging, setIsDragging] = useState(false);
+  const widgetRef = useRef<HTMLDivElement>(null);
+  const widgetPositionRef = useRef(widgetPosition);
+  const dragRef = useRef<WidgetDrag | null>(null);
+  const suppressTriggerClickRef = useRef(false);
+  const clickSuppressionTimeoutRef = useRef<number | null>(null);
 
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
@@ -35,6 +94,117 @@ export function FloatingCloneWidget() {
   const moodConfig = clone
     ? CLONE_MOODS[clone.mood] ?? CLONE_MOODS.curious
     : null;
+
+  useEffect(() => {
+    function keepWidgetInView() {
+      const position = widgetPositionRef.current;
+      const bounds = widgetRef.current?.getBoundingClientRect();
+
+      if (!position || !bounds) return;
+
+      setWidgetPosition(
+        clampWidgetPosition(
+          position.left,
+          position.top,
+          bounds.width,
+          bounds.height,
+        ),
+      );
+    }
+
+    window.addEventListener("resize", keepWidgetInView);
+    return () => window.removeEventListener("resize", keepWidgetInView);
+  }, []);
+
+  useEffect(() => {
+    widgetPositionRef.current = widgetPosition;
+    if (!widgetPosition) return;
+
+    const bounds = widgetRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+
+    const constrained = clampWidgetPosition(
+      widgetPosition.left,
+      widgetPosition.top,
+      bounds.width,
+      bounds.height,
+    );
+
+    if (
+      constrained.left !== widgetPosition.left ||
+      constrained.top !== widgetPosition.top
+    ) {
+      setWidgetPosition(constrained);
+    }
+  }, [widgetPosition, isOpen, showThought]);
+
+  function handleTriggerPointerDown(event: PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || !widgetRef.current) return;
+
+    if (suppressTriggerClickRef.current) {
+      suppressTriggerClickRef.current = false;
+      if (clickSuppressionTimeoutRef.current !== null) {
+        window.clearTimeout(clickSuppressionTimeoutRef.current);
+        clickSuppressionTimeoutRef.current = null;
+      }
+    }
+
+    const bounds = widgetRef.current.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLeft: bounds.left,
+      startTop: bounds.top,
+      width: bounds.width,
+      height: bounds.height,
+      moved: false,
+    };
+
+    if (event.nativeEvent.isTrusted) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  }
+
+  function handleTriggerPointerMove(event: PointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+
+    if (!drag.moved && Math.hypot(deltaX, deltaY) < 6) return;
+
+    drag.moved = true;
+    setIsDragging(true);
+    setWidgetPosition(
+      clampWidgetPosition(
+        drag.startLeft + deltaX,
+        drag.startTop + deltaY,
+        drag.width,
+        drag.height,
+      ),
+    );
+  }
+
+  function handleTriggerPointerEnd(event: PointerEvent<HTMLButtonElement>) {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+
+    if (drag.moved) {
+      suppressTriggerClickRef.current = true;
+      if (clickSuppressionTimeoutRef.current !== null) {
+        window.clearTimeout(clickSuppressionTimeoutRef.current);
+      }
+      clickSuppressionTimeoutRef.current = window.setTimeout(() => {
+        suppressTriggerClickRef.current = false;
+        clickSuppressionTimeoutRef.current = null;
+      }, 500);
+    }
+
+    dragRef.current = null;
+    setIsDragging(false);
+  }
 
   async function handleSend() {
     if (!message.trim() || sending || !clone) return;
@@ -60,9 +230,12 @@ export function FloatingCloneWidget() {
   // Thought bubble
   useEffect(() => {
     if (isOpen || !clone || !currentThought) {
-      setShowThought(false);
-      setIsPulsing(false);
-      return;
+      const resetTimeout = window.setTimeout(() => {
+        setShowThought(false);
+        setIsPulsing(false);
+      }, 0);
+
+      return () => window.clearTimeout(resetTimeout);
     }
 
     const interval = setInterval(() => {
@@ -127,11 +300,29 @@ export function FloatingCloneWidget() {
   }, [historyLoading, isOpen, messages.length, sending]);
 
   return (
-    <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-50 flex flex-col items-end gap-3 sm:right-6 lg:bottom-6">
+    <div
+      ref={widgetRef}
+      style={
+        widgetPosition
+          ? {
+              left: widgetPosition.left,
+              top: widgetPosition.top,
+              right: "auto",
+              bottom: "auto",
+            }
+          : undefined
+      }
+      className={cn(
+        "pointer-events-none fixed z-40 flex flex-col items-end gap-3",
+        widgetPosition
+          ? ""
+          : "bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 sm:right-6 lg:bottom-6",
+      )}
+    >
 
       {/* Thought bubble */}
       {showThought && !isOpen && clone && currentThought && (
-        <div className="animate-in slide-in-from-bottom-2 fade-in duration-300 max-w-[240px] rounded-2xl rounded-br-sm border border-white/[0.12] bg-[#0d0d1a]/95 backdrop-blur-xl p-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
+        <div className="pointer-events-none max-w-[240px] animate-in slide-in-from-bottom-2 rounded-2xl rounded-br-sm border border-white/[0.12] bg-[#0d0d1a]/95 p-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl duration-300 fade-in">
           <p className="text-[12px] text-white/75 leading-relaxed">
             {currentThought}
           </p>
@@ -147,16 +338,24 @@ export function FloatingCloneWidget() {
 
       {/* Chat panel */}
       {isOpen && (
-        <div className="w-[calc(100vw-48px)] max-w-[300px] animate-in slide-in-from-bottom-4 fade-in duration-300 overflow-hidden rounded-2xl border border-[#4f9fff]/20 bg-[#0a0a14]/98 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(79,159,255,0.08)] backdrop-blur-xl">
+        <div className="pointer-events-auto w-[calc(100vw-48px)] max-w-[300px] animate-in slide-in-from-bottom-4 fade-in duration-300 overflow-hidden rounded-2xl border border-[#4f9fff]/20 bg-[#0a0a14]/98 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(79,159,255,0.08)] backdrop-blur-xl">
 
           {/* Header */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-white/[0.07] bg-gradient-to-r from-[#4f9fff]/[0.06] to-[#a78bfa]/[0.04]">
-            <Avatar
-              name={clone?.name ?? "Your Clone"}
-              cloneAvatarConfig={clone?.avatarConfig}
-              isClone
-              size="sm"
-            />
+            {isLoading ? (
+              <span
+                role="status"
+                aria-label="Loading Clone avatar"
+                className="h-8 w-8 animate-pulse rounded-full bg-white/10"
+              />
+            ) : (
+              <Avatar
+                name={clone?.name ?? "Your Clone"}
+                cloneAvatarConfig={clone?.avatarConfig}
+                isClone
+                size="sm"
+              />
+            )}
 
             <div className="flex-1">
               <p className="text-[13px] font-semibold text-white">
@@ -277,41 +476,75 @@ export function FloatingCloneWidget() {
       )}
 
       {/* Trigger */}
-      <button
-        onClick={() => {
-          setIsOpen((v: boolean) => !v);
-          setShowThought(false);
-          setIsPulsing(false);
-        }}
-        className={cn(
-          "relative w-14 h-14 rounded-2xl flex items-center justify-center",
-          "bg-gradient-to-br from-[#4f9fff] via-[#7c6dfa] to-[#a78bfa]",
-          "shadow-[0_0_24px_rgba(79,159,255,0.4),0_8px_24px_rgba(0,0,0,0.4)]",
-          "hover:shadow-[0_0_36px_rgba(79,159,255,0.6),0_8px_24px_rgba(0,0,0,0.4)]",
-          "hover:scale-105 active:scale-95 transition-all duration-200",
-          "border border-white/20"
-        )}
-      >
-        {isOpen ? (
-          <span className="text-2xl select-none">✕</span>
-        ) : (
-          <Avatar
-            name={clone?.name ?? "Your Clone"}
-            cloneAvatarConfig={clone?.avatarConfig}
-            isClone
-            size="lg"
-            className="scale-90"
+      <div className="pointer-events-auto relative">
+        <button
+          type="button"
+          aria-label={isOpen ? "Close Clone chat" : "Open Clone chat"}
+          onPointerDown={handleTriggerPointerDown}
+          onPointerMove={handleTriggerPointerMove}
+          onPointerUp={handleTriggerPointerEnd}
+          onPointerCancel={handleTriggerPointerEnd}
+          onClick={(event) => {
+            if (suppressTriggerClickRef.current) {
+              event.preventDefault();
+              event.stopPropagation();
+              suppressTriggerClickRef.current = false;
+              if (clickSuppressionTimeoutRef.current !== null) {
+                window.clearTimeout(clickSuppressionTimeoutRef.current);
+                clickSuppressionTimeoutRef.current = null;
+              }
+              return;
+            }
+
+            setIsOpen((v: boolean) => !v);
+            setShowThought(false);
+            setIsPulsing(false);
+          }}
+          className={cn(
+            "relative flex h-14 w-14 touch-none select-none items-center justify-center rounded-2xl border border-white/35",
+            "[perspective:220px] bg-gradient-to-br from-[#93c5fd] via-[#7668f7] to-[#a78bfa]",
+            "shadow-[inset_0_1px_2px_rgba(255,255,255,0.45),inset_0_-6px_12px_rgba(34,28,92,0.45),0_0_28px_rgba(79,159,255,0.48),0_10px_18px_rgba(0,0,0,0.42)]",
+            "hover:shadow-[0_0_36px_rgba(79,159,255,0.6),0_8px_24px_rgba(0,0,0,0.4)]",
+            "hover:scale-105 active:scale-95 transition-all duration-200",
+            isDragging ? "cursor-grabbing" : "cursor-grab",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-[2px] rounded-[inherit] border border-white/25 bg-gradient-to-br from-white/25 via-transparent to-indigo-950/20"
           />
-        )}
+          {isOpen ? (
+            <span className="relative z-10 select-none text-2xl">✕</span>
+          ) : isLoading ? (
+            <span
+              role="status"
+              aria-label="Loading Clone avatar"
+              className="relative z-10 h-14 w-14 animate-pulse rounded-full bg-white/10"
+            />
+          ) : (
+            <Avatar
+              name={clone?.name ?? "Your Clone"}
+              cloneAvatarConfig={clone?.avatarConfig}
+              isClone
+              size="lg"
+              className={cn(
+                "relative z-10 drop-shadow-[0_7px_5px_rgba(15,10,40,0.45)] [transform-style:preserve-3d] motion-reduce:animate-none",
+                !isDragging &&
+                  "[animation:clone-widget-float_4.2s_ease-in-out_infinite]",
+              )}
+            />
+          )}
 
-        {!isOpen && clone && (
-          <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#4f9fff]" />
-        )}
+          {!isOpen && clone && (
+            <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full border-2 border-[#4f9fff]" />
+          )}
 
-        {isPulsing && !isOpen && (
-          <span className="absolute inset-0 rounded-2xl border-2 border-[#4f9fff]/40 animate-ping" />
-        )}
-      </button>
+          {isPulsing && !isOpen && clone && currentThought && (
+            <span className="absolute inset-0 rounded-2xl border-2 border-[#4f9fff]/40 animate-ping" />
+          )}
+        </button>
+
+      </div>
     </div>
   );
 }

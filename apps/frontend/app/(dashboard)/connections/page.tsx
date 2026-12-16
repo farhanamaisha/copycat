@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { Avatar } from "@/components/common/Avatar";
 import {
@@ -150,12 +151,25 @@ export default function ConnectionsPage() {
               ) : connections.map((conn) => (
                 <div key={conn.id}
                   className="flex items-center gap-4 p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] transition-all group">
-                  <div className="w-12 h-12 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center text-[14px] font-semibold text-white/60 shrink-0">
-                    {(conn.user.displayName ?? conn.user.username).slice(0, 2).toUpperCase()}
-                  </div>
+                  <Link
+                    href={`/profile/${encodeURIComponent(conn.user.username)}`}
+                    aria-label={`View ${conn.user.username}'s profile`}
+                    className="shrink-0 rounded-full"
+                  >
+                    <Avatar
+                      name={conn.user.displayName ?? conn.user.username}
+                      src={conn.user.avatarUrl}
+                      size="lg"
+                    />
+                  </Link>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-[14px] font-bold text-white">{conn.user.displayName ?? conn.user.username}</p>
+                      <Link
+                        href={`/profile/${encodeURIComponent(conn.user.username)}`}
+                        className="truncate text-[14px] font-bold text-white hover:text-[#7cb4ff]"
+                      >
+                        {conn.user.displayName ?? conn.user.username}
+                      </Link>
                       {conn.user.isVerified && <span className="text-[#4f9fff] text-[11px]">✓</span>}
                     </div>
                     <p className="text-[12px] text-white/40">@{conn.user.username}</p>
@@ -183,17 +197,34 @@ export default function ConnectionsPage() {
               ) : received.map((req) => (
                 <div key={req.id}
                   className="flex items-start gap-4 p-4 rounded-2xl border border-[#fbbf24]/15 bg-[#fbbf24]/[0.04] transition-all">
-                  <div className="w-12 h-12 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center text-[14px] font-semibold text-white/60 shrink-0">
-                    {(req.user.displayName ?? req.user.username).slice(0, 2).toUpperCase()}
-                  </div>
+                  <Link
+                    href={`/profile/${encodeURIComponent(req.user.username)}`}
+                    aria-label={`View ${req.user.username}'s profile`}
+                    className="shrink-0 rounded-full"
+                  >
+                    <Avatar
+                      name={req.user.displayName ?? req.user.username}
+                      src={req.user.avatarUrl}
+                      size="lg"
+                    />
+                  </Link>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-[14px] font-bold text-white">{req.user.displayName ?? req.user.username}</p>
+                      <Link
+                        href={`/profile/${encodeURIComponent(req.user.username)}`}
+                        className="truncate text-[14px] font-bold text-white hover:text-[#7cb4ff]"
+                      >
+                        {req.user.displayName ?? req.user.username}
+                      </Link>
                       {req.user.isVerified && <span className="text-[#4f9fff] text-[11px]">✓</span>}
                     </div>
                     <p className="text-[12px] text-white/40">@{req.user.username}</p>
                     {req.user.clone && (
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-white/30">
+                      <Link
+                        href={`/messages?cloneUserId=${encodeURIComponent(req.user.id)}&username=${encodeURIComponent(req.user.username)}`}
+                        className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-white/30 hover:text-[#c4b5fd]"
+                        aria-label={`Open ${req.user.clone.name} chat`}
+                      >
                         <Avatar
                           name={req.user.clone.name}
                           cloneAvatarConfig={req.user.clone.avatarConfig}
@@ -203,7 +234,7 @@ export default function ConnectionsPage() {
                         <span>
                           {req.user.clone.name} · Lv.{req.user.clone.level}
                         </span>
-                      </div>
+                      </Link>
                     )}
                     <p className="text-[11px] text-white/25 mt-0.5">
                       Sent {formatRelativeTime(req.createdAt)}
@@ -236,12 +267,25 @@ export default function ConnectionsPage() {
               ) : sent.map((req) => (
                 <div key={req.id}
                   className="flex items-center gap-4 p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] transition-all">
-                  <div className="w-12 h-12 rounded-full bg-white/[0.08] border border-white/10 flex items-center justify-center text-[14px] font-semibold text-white/60 shrink-0">
-                    {(req.user.displayName ?? req.user.username).slice(0, 2).toUpperCase()}
-                  </div>
+                  <Link
+                    href={`/profile/${encodeURIComponent(req.user.username)}`}
+                    aria-label={`View ${req.user.username}'s profile`}
+                    className="shrink-0 rounded-full"
+                  >
+                    <Avatar
+                      name={req.user.displayName ?? req.user.username}
+                      src={req.user.avatarUrl}
+                      size="lg"
+                    />
+                  </Link>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-[14px] font-bold text-white">{req.user.displayName ?? req.user.username}</p>
+                      <Link
+                        href={`/profile/${encodeURIComponent(req.user.username)}`}
+                        className="truncate text-[14px] font-bold text-white hover:text-[#7cb4ff]"
+                      >
+                        {req.user.displayName ?? req.user.username}
+                      </Link>
                       {req.user.isVerified && <span className="text-[#4f9fff] text-[11px]">✓</span>}
                     </div>
                     <p className="text-[12px] text-white/40">@{req.user.username}</p>

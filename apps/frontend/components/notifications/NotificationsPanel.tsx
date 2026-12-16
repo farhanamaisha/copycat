@@ -2,9 +2,15 @@
 // apps/frontend/components/notifications/NotificationsPanel.tsx
 "use client";
 
+import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/common/Avatar";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import { useNotifications } from "@/hooks/useDashboard";
+import {
+  deleteNotification,
+  getNotificationHref,
+} from "@/services/api/notifications.api";
 import type { Notification } from "@/types";
 
 const TYPE_CONFIG: Record<
@@ -23,11 +29,40 @@ const TYPE_CONFIG: Record<
 };
 
 export function NotificationsPanel() {
+  const router = useRouter();
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const {
     notifications,
     unreadCount,
     markAllRead,
+    markRead,
+    reloadNotifications,
   } = useNotifications();
+
+  async function handleDelete(id: string) {
+    if (
+      deletingId ||
+      !window.confirm("Delete this notification? This cannot be undone.")
+    ) {
+      return;
+    }
+
+    setDeletingId(id);
+    setError(null);
+    try {
+      await deleteNotification(id);
+      await reloadNotifications();
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete notification.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="rounded-2xl border border-white/[0.08] bg-[#0a0a14]/98 backdrop-blur-xl overflow-hidden shadow-[0_16px_48px_rgba(0,0,0,0.5)]">
@@ -58,12 +93,17 @@ export function NotificationsPanel() {
 
       {/* Notifications */}
       <div className="max-h-[400px] overflow-y-auto divide-y divide-white/[0.04]">
+        {error && (
+          <p role="alert" className="px-4 py-2 text-xs text-red-400">
+            {error}
+          </p>
+        )}
         {notifications.length === 0 ? (
           <div className="py-10 text-center">
             <p className="text-4xl mb-2">🔔</p>
 
             <p className="text-[13px] text-white/40">
-              You're all caught up!
+              You&apos;re all caught up!
             </p>
           </div>
         ) : (
@@ -71,6 +111,13 @@ export function NotificationsPanel() {
             <NotificationRow
               key={notification.id}
               notification={notification}
+              deleting={deletingId === notification.id}
+              onDelete={() => void handleDelete(notification.id)}
+              onOpen={() => {
+                if (!notification.isRead) void markRead(notification.id);
+                const href = getNotificationHref(notification);
+                if (href) router.push(href);
+              }}
             />
           ))
         )}
@@ -81,8 +128,14 @@ export function NotificationsPanel() {
 
 function NotificationRow({
   notification,
+  deleting,
+  onDelete,
+  onOpen,
 }: {
   notification: Notification;
+  deleting: boolean;
+  onDelete: () => void;
+  onOpen: () => void;
 }) {
   const config =
     TYPE_CONFIG[notification.type] ??
@@ -90,8 +143,20 @@ function NotificationRow({
 
   return (
     <div
+      role={getNotificationHref(notification) ? "link" : "button"}
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (
+          event.target === event.currentTarget &&
+          (event.key === "Enter" || event.key === " ")
+        ) {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
       className={cn(
-        "flex items-start gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors cursor-pointer",
+        "group flex items-start gap-3 px-4 py-3 hover:bg-white/[0.03] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]",
         !notification.isRead &&
           "bg-[#4f9fff]/[0.03]"
       )}
@@ -139,6 +204,18 @@ function NotificationRow({
       {!notification.isRead && (
         <span className="shrink-0 mt-1.5 w-2 h-2 rounded-full bg-[#4f9fff]" />
       )}
+      <button
+        type="button"
+        aria-label={`Delete notification: ${notification.title}`}
+        disabled={deleting}
+        onClick={(event) => {
+          event.stopPropagation();
+          onDelete();
+        }}
+        className="shrink-0 rounded px-1 text-[11px] text-white/20 opacity-0 transition hover:text-red-300 group-hover:opacity-100 disabled:opacity-50"
+      >
+        {deleting ? "…" : "✕"}
+      </button>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 "use client";
 
 import { cn, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import type { DirectMessage } from "@/services/api/message.api";
 
 interface ChatMessageProps {
@@ -25,8 +26,12 @@ export function ChatMessage({
       )}
     >
       {showAvatar && !isMine ? (
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[10px] font-semibold text-white/50 shrink-0 mt-auto mb-0.5">
-          {message.senderName.slice(0, 2).toUpperCase()}
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center mt-auto mb-0.5">
+          <Avatar
+            name={message.senderName}
+            src={message.senderAvatar}
+            size="xs"
+          />
         </div>
       ) : (
         <div className="w-7 shrink-0" />

@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Body,
@@ -48,6 +49,20 @@ export class MessagesController {
     @Req() req: AuthenticatedRequest,
   ) {
     return this.messagesService.getMessages(conversationId, req.user.userId);
+  }
+
+  @Delete(':conversationId/:messageId')
+  @UseGuards(JwtAuthGuard)
+  deleteMessage(
+    @Param('conversationId') conversationId: string,
+    @Param('messageId') messageId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.messagesService.deleteMessage(
+      conversationId,
+      messageId,
+      req.user.userId,
+    );
   }
 
   @Post()

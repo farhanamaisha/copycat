@@ -2,7 +2,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
+import { useAuth } from "@/contexts/AuthContext";
 import { ReactionPicker } from "@/components/reactions/ReactionPicker";
 import type { ApiComment } from "@/services/api/comments.api";
 import type { ReactionType } from "@/types/systems";
@@ -23,6 +26,7 @@ export function CommentSection({
   onDeleteComment,
   onReactComment,
 }: CommentSectionProps) {
+  const { user } = useAuth();
   const [input, setInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,9 +53,11 @@ export function CommentSection({
   return (
     <div className="space-y-4">
       <div className="flex gap-3">
-        <div className="w-8 h-8 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[11px] font-semibold text-white/60 shrink-0">
-          Me
-        </div>
+        <Avatar
+          name={user?.displayName || user?.username || "Me"}
+          src={user?.avatarUrl}
+          size="sm"
+        />
 
         <div className="flex-1 rounded-xl border border-white/[0.1] bg-white/[0.03] focus-within:border-[#4f9fff]/30 transition-colors overflow-hidden">
           <textarea
@@ -143,6 +149,11 @@ function CommentItem({
 
   async function handleDelete() {
     if (deleting) return;
+    if (
+      !window.confirm("Delete this comment? This action cannot be undone.")
+    ) {
+      return;
+    }
 
     setDeleting(true);
     setError(null);
@@ -160,16 +171,27 @@ function CommentItem({
 
   return (
     <div className="flex gap-3">
-      <div className="w-8 h-8 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[10px] font-semibold text-white/60 shrink-0 mt-0.5">
-        {authorName.slice(0, 2).toUpperCase()}
-      </div>
+      <Link
+        href={`/profile/${encodeURIComponent(comment.author.username)}`}
+        aria-label={`View ${authorName}'s profile`}
+        className="mt-0.5 shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]"
+      >
+        <Avatar
+          name={authorName}
+          src={comment.author.avatarUrl}
+          size="sm"
+        />
+      </Link>
 
       <div className="flex-1 min-w-0">
         <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2.5">
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-[13px] font-semibold text-white">
+            <Link
+              href={`/profile/${encodeURIComponent(comment.author.username)}`}
+              className="text-[13px] font-semibold text-white hover:text-[#7cb4ff]"
+            >
               {authorName}
-            </span>
+            </Link>
 
             <span className="text-[11px] text-white/30">
               {formatRelativeTime(comment.createdAt)}
@@ -195,7 +217,7 @@ function CommentItem({
         <div className="mt-1.5 px-1">
           <ReactionPicker
             reactions={comment.reactions}
-            onReact={(type) => void handleReact(type)}
+            onReact={handleReact}
             size="sm"
           />
         </div>

@@ -16,8 +16,11 @@ async function bootstrap() {
       'http://localhost:3000',
       'https://copycatapp.me',
       'https://www.copycatapp.me',
-      'https://copycat-mauve.vercel.app', // keep this for now
-      /\.vercel\.app$/,
+      'https://copycat-mauve.vercel.app',
+      ...(process.env.CORS_ORIGINS ?? '')
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
     ],
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],

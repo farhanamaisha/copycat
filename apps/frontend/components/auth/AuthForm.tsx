@@ -8,7 +8,6 @@ import { AuthInput } from "../ui/AuthInput";
 import { SocialButton } from "../ui/SocialButton";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/store";
 export type AuthMode = "sign-in" | "create-account";
 
 interface FormValues {
@@ -42,7 +41,6 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const router = useRouter();
-  const setToken = useAuthStore((state) => state.setToken);
   const isSignUp = mode === "create-account";
 
   function switchMode(next: AuthMode) {
@@ -100,9 +98,6 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
   setSubmitting(true);
 
   try {
-
-    let result;
-
     if (isSignUp) {
 
       await registerUser({
@@ -116,22 +111,12 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
 
     } else {
 
-      const response = await loginUser({
-  email: values.email,
-  password: values.password,
-});
-
-if (response.accessToken) {
-  setToken(response.accessToken);
-
-  window.location.href = "/dashboard";
-
-  return;
-}
-
-setErrors({
-  email: "Invalid email or password",
-});
+      await loginUser({
+        email: values.email,
+        password: values.password,
+      });
+      window.location.href = "/dashboard";
+      return;
 
     }
   } catch (error) {

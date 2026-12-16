@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { PostCard } from "./PostCard";
 import { PostSkeleton } from "./PostSkeleton";
 import { CreatePostModal } from "./CreatePostModal";
@@ -11,6 +12,8 @@ import {
   getFeed,
   createPost,
   reactToPost,
+  applyPostReaction,
+  optimisticallyApplyPostReaction,
   deletePost,
   type BackendPost,
 } from "@/services/api/feed.api";
@@ -114,57 +117,28 @@ export function PostFeed() {
     return () => observer.disconnect();
   }, [loadMore, hasMore, isLoading]);
 
-  async function handleLike(id: string) {
-    await handleReaction(id, "❤️");
-  }
-
   async function handleReaction(id: string, type: ReactionType) {
+    const previousPost = posts.find((post) => post.id === id);
+    if (!previousPost) return;
+
+    setPosts((current) =>
+      current.map((post) =>
+        post.id === id ? optimisticallyApplyPostReaction(post, type) : post,
+      ),
+    );
+
     try {
       const result = await reactToPost(id, type);
 
       setPosts((current) =>
-        current.map((post) => {
-          if (post.id !== id) return post;
-
-          const previousType = post.reactions.find(
-            (reaction) => reaction.hasReacted,
-          )?.type;
-          const sameReaction = previousType === type;
-          const reactions = post.reactions
-            .map((reaction) => {
-              const isSelectedType = reaction.type === type;
-              let count = reaction.count;
-
-              if (reaction.type === previousType) count -= 1;
-              if (result.liked && isSelectedType) count += 1;
-
-              return {
-                ...reaction,
-                count,
-                hasReacted: result.liked && isSelectedType,
-              };
-            })
-            .filter((reaction) => reaction.count > 0);
-
-          if (result.liked && !sameReaction && !reactions.some(
-            (reaction) => reaction.type === type,
-          )) {
-            reactions.push({
-              type,
-              count: 1,
-              hasReacted: true,
-            });
-          }
-
-          return {
-            ...post,
-            reactions,
-            likesCount: result.likesCount,
-            isLiked: result.liked,
-          };
-        }),
+        current.map((post) =>
+          post.id === id ? applyPostReaction(previousPost, type, result) : post,
+        ),
       );
     } catch (err) {
+      setPosts((current) =>
+        current.map((post) => (post.id === id ? previousPost : post)),
+      );
       setError(
         err instanceof Error ? err.message : "Could not react to post.",
       );
@@ -210,24 +184,32 @@ export function PostFeed() {
   return (
     <div className="space-y-4">
       {/* Compose trigger */}
-      <button
-        onClick={() => setShowModal(true)}
-        className="w-full flex items-center gap-3 px-5 py-3.5 rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.12] transition-all text-left group"
-      >
-        <Avatar
-          name={user?.displayName ?? user?.username ?? "You"}
-          src={user?.avatarUrl ?? undefined}
-          size="sm"
-        />
+      <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.02] px-5 py-3.5 transition-all hover:border-white/[0.12] hover:bg-white/[0.04]">
+        <Link
+          href={user?.username ? `/profile/${encodeURIComponent(user.username)}` : "/profile"}
+          aria-label="View your profile"
+          className="shrink-0 rounded-full"
+        >
+          <Avatar
+            name={user?.displayName ?? user?.username ?? "You"}
+            src={user?.avatarUrl ?? undefined}
+            size="sm"
+          />
+        </Link>
 
-        <span className="text-[14px] text-white/30 group-hover:text-white/50 transition-colors flex-1">
-          What&apos;s on your mind? Share with your world…
-        </span>
-
-        <span className="text-[11px] text-[#4f9fff]/50 group-hover:text-[#4f9fff] transition-colors font-medium">
-          Post
-        </span>
-      </button>
+        <button
+          type="button"
+          onClick={() => setShowModal(true)}
+          className="group flex min-w-0 flex-1 items-center text-left"
+        >
+          <span className="flex-1 text-[14px] text-white/30 transition-colors group-hover:text-white/50">
+            What&apos;s on your mind? Share with your world…
+          </span>
+          <span className="text-[11px] font-medium text-[#4f9fff]/50 transition-colors group-hover:text-[#4f9fff]">
+            Post
+          </span>
+        </button>
+      </div>
 
       {/* Error */}
       {error && (
@@ -259,7 +241,6 @@ export function PostFeed() {
               <PostCard
                 key={post.id}
                 post={post}
-                onLike={handleLike}
                 onReaction={handleReaction}
                 onDelete={handleDelete}
               />

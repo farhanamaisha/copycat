@@ -15,7 +15,18 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 import { PostsService } from './posts.service';
 
-const REACTION_TYPES = ['like', '❤️', '🔥', '😂', '😮', '😢', '🤯', '🐱'];
+const REACTION_TYPES = [
+  'like',
+  '❤️',
+  '😂',
+  '😍',
+  '😢',
+  '😮',
+  '👍',
+  '🔥',
+  '🤯',
+  '🐱',
+];
 
 class ReactionDto {
   @IsOptional()

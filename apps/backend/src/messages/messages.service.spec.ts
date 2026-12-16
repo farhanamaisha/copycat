@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MessagesService } from './messages.service';
@@ -43,6 +44,8 @@ describe('MessagesService', () => {
     };
     message: {
       count: jest.Mock;
+      delete: jest.Mock;
+      findFirst: jest.Mock;
       updateMany: jest.Mock;
       findMany: jest.Mock;
     };
@@ -69,6 +72,8 @@ describe('MessagesService', () => {
       },
       message: {
         count: jest.fn().mockResolvedValue(0),
+        delete: jest.fn().mockResolvedValue({}),
+        findFirst: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         findMany: jest.fn(),
       },
@@ -114,6 +119,47 @@ describe('MessagesService', () => {
 
     expect(prisma.message.updateMany).not.toHaveBeenCalled();
     expect(prisma.message.findMany).not.toHaveBeenCalled();
+  });
+
+  it('deletes only a message sent by the authenticated conversation participant', async () => {
+    prisma.directConversation.findFirst.mockResolvedValue({ id: conversation.id });
+    prisma.message.findFirst.mockResolvedValue({
+      id: 'message-id',
+      senderId: userA.id,
+    });
+
+    await expect(
+      service.deleteMessage(conversation.id, 'message-id', userA.id),
+    ).resolves.toEqual({ success: true });
+
+    expect(prisma.message.delete).toHaveBeenCalledWith({
+      where: { id: 'message-id' },
+    });
+  });
+
+  it('rejects deleting another participant message without touching the database record', async () => {
+    prisma.directConversation.findFirst.mockResolvedValue({ id: conversation.id });
+    prisma.message.findFirst.mockResolvedValue({
+      id: 'message-id',
+      senderId: userA.id,
+    });
+
+    await expect(
+      service.deleteMessage(conversation.id, 'message-id', userB.id),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(prisma.message.delete).not.toHaveBeenCalled();
+  });
+
+  it('does not disclose or delete messages outside the authenticated user conversation', async () => {
+    prisma.directConversation.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.deleteMessage(conversation.id, 'message-id', 'intruder'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.message.findFirst).not.toHaveBeenCalled();
+    expect(prisma.message.delete).not.toHaveBeenCalled();
   });
 
   it('marks received messages read and returns their persisted order', async () => {

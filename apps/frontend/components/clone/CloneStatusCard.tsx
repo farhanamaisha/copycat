@@ -11,7 +11,7 @@ import Link from "next/link";
 import { ROUTES } from "@/constants";
 
 export function CloneStatusCard() {
-  const { clone, isLoading } = useCurrentUser();
+  const { user, clone, isLoading } = useCurrentUser();
 
   if (isLoading) {
     return (
@@ -32,21 +32,31 @@ export function CloneStatusCard() {
   }
 
   const moodConfig = CLONE_MOODS[clone.mood];
+  const cloneChatHref = user
+    ? `/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`
+    : ROUTES.MESSAGES;
 
   return (
     <div className="rounded-2xl border border-[#4f9fff]/15 bg-gradient-to-br from-[#4f9fff]/[0.04] to-[#a78bfa]/[0.03] p-4">
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <p className="text-[11px] font-semibold tracking-widest uppercase text-white/30">
+        <Link
+          href={ROUTES.SETTINGS}
+          className="text-[11px] font-semibold tracking-widest uppercase text-white/30 hover:text-white/60"
+        >
           Your Clone
-        </p>
+        </Link>
         <Badge variant={clone.isOnline ? "blue" : "ghost"} size="sm">
           {clone.isOnline ? "Online" : "Offline"}
         </Badge>
       </div>
 
       {/* Avatar + Identity */}
-      <div className="flex items-center gap-3 mb-4">
+      <Link
+        href={cloneChatHref}
+        aria-label={`Open ${clone.name} chat`}
+        className="mb-4 flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]"
+      >
         <Avatar
           name={clone.name}
           isClone
@@ -66,7 +76,7 @@ export function CloneStatusCard() {
             Level {clone.level} · {clone.trainingCount} sessions
           </p>
         </div>
-      </div>
+      </Link>
 
       {/* Trait bars */}
       <div className="space-y-2.5 mb-4">

@@ -29,6 +29,7 @@ export interface DirectMessage {
   conversationId: string;
   senderId: string;
   senderName: string;
+  senderUsername: string;
   senderAvatar: string | null;
   content: string;
   type: string;
@@ -68,4 +69,13 @@ export async function sendMessage(
     recipientId,
     content,
   });
+}
+
+export async function deleteDirectMessage(
+  conversationId: string,
+  messageId: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/messages/${encodeURIComponent(conversationId)}/${encodeURIComponent(messageId)}`,
+  );
 }

@@ -2,7 +2,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { cn, formatNumber, formatRelativeTime } from "@/lib/utils";
+import { Avatar } from "@/components/common/Avatar";
 import { CommentSection } from "@/components/comments/CommentSection";
 import { useAuth } from "@/contexts/AuthContext";
 import { ReactionPicker } from "@/components/reactions/ReactionPicker";
@@ -18,16 +20,16 @@ import type { BackendPost } from "@/services/api/feed.api";
 
 interface PostCardProps {
   post: BackendPost;
-  onLike: (id: string) => void | Promise<void>;
   onReaction: (id: string, type: ReactionType) => void | Promise<void>;
   onDelete?: (id: string) => void | Promise<void>;
+  showRepostsCount?: boolean;
 }
 
 export function PostCard({
   post,
-  onLike,
   onReaction,
   onDelete,
+  showRepostsCount = false,
 }: PostCardProps) {
   const { user } = useAuth();
   const [showComments, setShowComments] = useState(false);
@@ -156,21 +158,35 @@ export function PostCard({
         {/* Header */}
         <div className="flex items-start justify-between gap-3 mb-3.5">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold border bg-gradient-to-br from-white/10 to-white/5 border-white/10">
-              {post.author.displayName.slice(0, 2).toUpperCase()}
-            </div>
+            <Link
+              href={`/profile/${encodeURIComponent(post.author.username)}`}
+              aria-label={`View ${post.author.displayName || post.author.username}'s profile`}
+              className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]"
+            >
+              <Avatar
+                name={post.author.displayName || post.author.username}
+                src={post.author.avatarUrl}
+                size="md"
+              />
+            </Link>
 
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[13px] font-semibold text-white">
+                <Link
+                  href={`/profile/${encodeURIComponent(post.author.username)}`}
+                  className="text-[13px] font-semibold text-white hover:text-[#7cb4ff]"
+                >
                   {post.author.displayName}
-                </span>
+                </Link>
               </div>
 
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-[11px] text-white/35">
+                <Link
+                  href={`/profile/${encodeURIComponent(post.author.username)}`}
+                  className="text-[11px] text-white/35 hover:text-white/70"
+                >
                   @{post.author.username}
-                </span>
+                </Link>
 
                 <span className="text-white/20 text-[11px]">·</span>
 
@@ -182,12 +198,12 @@ export function PostCard({
           </div>
 
           {/* Delete menu */}
-          {onDelete && (
+          {onDelete && user?.id === post.author.id && (
             <div className="relative">
               <button
                 onClick={() => setShowMenu((value) => !value)}
                 aria-label="Post options"
-                className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg text-white/30 hover:text-white/70 hover:bg-white/[0.07] transition-all"
+                className="rounded-lg p-1.5 text-white/40 transition-all hover:bg-white/[0.07] hover:text-white/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff] sm:opacity-0 sm:group-hover:opacity-100"
               >
                 ···
               </button>
@@ -197,7 +213,13 @@ export function PostCard({
                   <button
                     onClick={() => {
                       setShowMenu(false);
-                      void onDelete(post.id);
+                      if (
+                        window.confirm(
+                          "Delete this post? This action cannot be undone.",
+                        )
+                      ) {
+                        void onDelete(post.id);
+                      }
                     }}
                     className="w-full px-3 py-2 text-left text-[13px] text-red-400/80 hover:text-red-400 hover:bg-red-400/[0.05] transition-colors"
                   >
@@ -242,34 +264,30 @@ export function PostCard({
         )}
 
         {/* Actions */}
-        <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/[0.05]">
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/[0.05] pt-3">
           <ReactionPicker
             reactions={post.reactions}
-            onReact={(type) => void onReaction(post.id, type)}
+            onReact={(type) => onReaction(post.id, type)}
             size="sm"
           />
-
-          <ActionBtn
-            onClick={() => void onLike(post.id)}
-            active={post.isLiked}
-            activeColor="text-red-400"
-            label="Like"
-          >
-            <span className="text-[15px]">
-              {post.isLiked ? "❤️" : "🤍"}
-            </span>
-            <span>{formatNumber(post.likesCount)}</span>
-          </ActionBtn>
 
           <ActionBtn
             onClick={() => setShowComments((value) => !value)}
             active={showComments}
             activeColor="text-[#4f9fff]"
-            label="Comment"
+            label="Toggle comments"
           >
             <span className="text-[15px]">💬</span>
-            <span>{formatNumber(displayedCommentCount)}</span>
+            <span>
+              {formatNumber(displayedCommentCount)}{" "}
+              {displayedCommentCount === 1 ? "comment" : "comments"}
+            </span>
           </ActionBtn>
+          {showRepostsCount && (
+            <span className="whitespace-nowrap px-2.5 py-1.5 text-[12px] text-white/35">
+              🔁 {formatNumber(post.repostsCount)}
+            </span>
+          )}
         </div>
 
         {/* Comments */}
@@ -331,7 +349,7 @@ function ActionBtn({
       onClick={onClick}
       aria-label={label}
       className={cn(
-        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-all duration-200",
+        "flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-[12px] font-medium transition-all duration-200",
         active
           ? cn(activeColor, "bg-white/[0.04]")
           : "text-white/35 hover:text-white/70 hover:bg-white/[0.05]"

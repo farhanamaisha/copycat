@@ -9,9 +9,13 @@ import { cn, formatNumber, formatRelativeTime } from "@/lib/utils";
 import { getMyClone } from "@/services/api/clone.api";
 import {
   getUserPosts,
-  likePost,
+  reactToPost,
+  applyPostReaction,
+  optimisticallyApplyPostReaction,
+  deletePost,
   type BackendPost,
 } from "@/services/api/feed.api";
+import type { ReactionType } from "@/types/systems";
 import {
   getTrainingSessions,
   type TrainingSession,
@@ -19,6 +23,7 @@ import {
 import { getMyClowders } from "@/services/api/clowder.api";
 import { ProfileSocialStats } from "@/components/profile/ProfileSocialStats";
 import { Avatar } from "@/components/common/Avatar";
+import { PostCard } from "@/components/posts/PostCard";
 
 const TABS = ["Posts", "Clones", "Clowders", "Bookmarks"] as const;
 type Tab = (typeof TABS)[number];
@@ -36,6 +41,7 @@ export default function ProfilePage() {
 
   const [postsLoading, setPostsLoading] = useState(true);
   const [postsError, setPostsError] = useState("");
+  const [postReactionError, setPostReactionError] = useState("");
 
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [sessionsError, setSessionsError] = useState("");
@@ -43,7 +49,7 @@ export default function ProfilePage() {
   const [clowdersLoading, setClowdersLoading] = useState(true);
   const [clowdersError, setClowdersError] = useState("");
 
-  const [likingPostIds, setLikingPostIds] = useState<Set<string>>(
+  const [deletingPostIds, setDeletingPostIds] = useState<Set<string>>(
     new Set(),
   );
 
@@ -101,23 +107,53 @@ export default function ProfilePage() {
     loadData();
   }, []);
 
-  async function toggleLike(postId: string) {
-    if (likingPostIds.has(postId)) return;
+  async function handlePostReaction(postId: string, type: ReactionType) {
+    const previousPost = posts.find((post) => post.id === postId);
+    if (!previousPost) return;
 
-    setLikingPostIds((prev) => new Set(prev).add(postId));
+    setPosts((current) =>
+      current.map((post) =>
+        post.id === postId
+          ? optimisticallyApplyPostReaction(post, type)
+          : post,
+      ),
+    );
 
     try {
-      const updatedPost = await likePost(postId);
-
-      setPosts((prev) =>
-        prev.map((post) =>
-          post.id === postId ? updatedPost : post,
+      setPostReactionError("");
+      const result = await reactToPost(postId, type);
+      setPosts((current) =>
+        current.map((post) =>
+          post.id === postId
+            ? applyPostReaction(previousPost, type, result)
+            : post,
         ),
       );
     } catch (error) {
-      console.error("Failed to update like:", error);
+      setPosts((current) =>
+        current.map((post) => (post.id === postId ? previousPost : post)),
+      );
+      console.error("Failed to update post reaction:", error);
+      setPostReactionError(
+        error instanceof Error ? error.message : "Could not react to post.",
+      );
+    }
+  }
+
+  async function handleDeletePost(postId: string) {
+    if (deletingPostIds.has(postId)) return;
+
+    setDeletingPostIds((prev) => new Set(prev).add(postId));
+    try {
+      await deletePost(postId);
+      setPosts((prev) => prev.filter((post) => post.id !== postId));
+    } catch (error) {
+      console.error("Failed to delete post:", error);
+      window.alert(
+        error instanceof Error ? error.message : "Could not delete post.",
+      );
     } finally {
-      setLikingPostIds((prev) => {
+      setDeletingPostIds((prev) => {
         const next = new Set(prev);
         next.delete(postId);
         return next;
@@ -154,20 +190,32 @@ export default function ProfilePage() {
         <div className="px-3 pb-5 sm:px-6">
           <div className="flex items-end justify-between -mt-10 mb-4">
             <div className="flex items-end gap-3">
-              <Avatar
-                name={user.displayName || user.username || "U"}
-                src={user.avatarUrl}
-                size="xl"
-                className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
-              />
+              <Link
+                href={`/profile/${encodeURIComponent(user.username)}`}
+                aria-label={`View ${user.displayName || user.username}'s profile`}
+                className="rounded-full"
+              >
+                <Avatar
+                  name={user.displayName || user.username || "U"}
+                  src={user.avatarUrl}
+                  size="xl"
+                  className="border-4 border-[#080811] ring-2 ring-white/[0.08]"
+                />
+              </Link>
 
-              <Avatar
-                name={clone?.name || "Clone"}
-                cloneAvatarConfig={clone?.avatarConfig}
-                isClone
-                size="md"
-                className="mb-1 border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
-              />
+              <Link
+                href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                aria-label={`Open ${clone?.name || "Clone"} chat`}
+                className="mb-1 rounded-full"
+              >
+                <Avatar
+                  name={clone?.name || "Clone"}
+                  cloneAvatarConfig={clone?.avatarConfig}
+                  isClone
+                  size="md"
+                  className="border-4 border-[#080811] shadow-[0_0_20px_rgba(79,159,255,0.3)]"
+                />
+              </Link>
             </div>
 
             <Link
@@ -181,9 +229,12 @@ export default function ProfilePage() {
           <div className="flex items-start justify-between flex-wrap gap-3 mb-3">
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold text-white">
+                <Link
+                  href={`/profile/${encodeURIComponent(user.username)}`}
+                  className="text-xl font-bold text-white hover:text-[#7cb4ff]"
+                >
                   {user.displayName || user.username}
-                </h2>
+                </Link>
 
                 {user.isVerified && (
                   <span className="text-[#4f9fff] text-sm" title="Verified">
@@ -204,17 +255,26 @@ export default function ProfilePage() {
             </div>
 
             <div className="flex items-center gap-2">
-              <Avatar
-                name={clone?.name || "Clone"}
-                cloneAvatarConfig={clone?.avatarConfig}
-                isClone
-                size="sm"
-              />
+              <Link
+                href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                aria-label={`Open ${clone?.name || "Clone"} chat`}
+                className="rounded-full"
+              >
+                <Avatar
+                  name={clone?.name || "Clone"}
+                  cloneAvatarConfig={clone?.avatarConfig}
+                  isClone
+                  size="sm"
+                />
+              </Link>
 
               <div>
-                <p className="text-[13px] font-semibold text-white">
+                <Link
+                  href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                  className="text-[13px] font-semibold text-white hover:text-[#c4b5fd]"
+                >
                   {clone?.name || "No Clone"}
-                </p>
+                </Link>
 
                 <p className="text-[11px] text-[#4f9fff]">
                   🔍 {clone?.mood || "Unknown"} · Lv.
@@ -270,6 +330,11 @@ export default function ProfilePage() {
       {/* Posts */}
       {tab === "Posts" && (
         <div className="space-y-4">
+          {postReactionError && (
+            <p role="alert" className="text-sm text-red-400">
+              {postReactionError}
+            </p>
+          )}
           {postsLoading ? (
             <p className="text-center text-white/40 py-8">
               Loading posts...
@@ -284,57 +349,13 @@ export default function ProfilePage() {
             </p>
           ) : (
             posts.map((post) => (
-              <div
+              <PostCard
                 key={post.id}
-                className="rounded-2xl border border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.035] hover:-translate-y-0.5 transition-all p-5"
-              >
-                <p className="text-[14px] text-white/82 leading-relaxed mb-3">
-                  {post.content}
-                </p>
-
-                {post.tags.length > 0 && (
-                  <div className="flex gap-2 mb-3 flex-wrap">
-                    {post.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="text-[11px] text-[#4f9fff]/60"
-                      >
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-3 border-t border-white/[0.05]">
-                  <span className="text-[11px] text-white/25">
-                    {formatRelativeTime(post.createdAt)}
-                  </span>
-
-                  <div className="flex items-center gap-1">
-                    <button
-                      disabled={likingPostIds.has(post.id)}
-                      onClick={() => toggleLike(post.id)}
-                      className={cn(
-                        "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[12px] font-medium transition-all disabled:opacity-50",
-                        post.isLiked
-                          ? "text-red-400"
-                          : "text-white/35 hover:text-white/70 hover:bg-white/[0.05]",
-                      )}
-                    >
-                      {post.isLiked ? "❤️" : "🤍"}{" "}
-                      {formatNumber(post.likesCount)}
-                    </button>
-
-                    <span className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] text-white/35">
-                      💬 {formatNumber(post.commentsCount)}
-                    </span>
-
-                    <span className="flex items-center gap-1.5 px-2.5 py-1.5 text-[12px] text-white/35">
-                      🔁 {formatNumber(post.repostsCount)}
-                    </span>
-                  </div>
-                </div>
-              </div>
+                post={post}
+                onReaction={handlePostReaction}
+                onDelete={handleDeletePost}
+                showRepostsCount
+              />
             ))
           )}
         </div>
@@ -344,7 +365,11 @@ export default function ProfilePage() {
       {tab === "Clones" && (
         <div className="space-y-4">
           <div className="rounded-2xl border border-[#4f9fff]/20 bg-gradient-to-br from-[#4f9fff]/[0.04] to-[#a78bfa]/[0.03] p-5">
-            <div className="flex items-center gap-3 mb-4">
+            <Link
+              href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+              className="mb-4 flex items-center gap-3 rounded-lg"
+              aria-label={`Open ${clone?.name || "Clone"} chat`}
+            >
               <Avatar
                 name={clone?.name || "Clone"}
                 cloneAvatarConfig={clone?.avatarConfig}
@@ -383,7 +408,7 @@ export default function ProfilePage() {
                   {clone?.isOnline ? "Online" : "Offline"}
                 </span>
               </div>
-            </div>
+            </Link>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               {[

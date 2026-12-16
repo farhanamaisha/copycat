@@ -81,7 +81,16 @@ export interface CreatePostInput {
 
 // ─── Reactions ────────────────────────────────────────────────────────────────
 
-export type ReactionType = "❤️" | "🔥" | "😂" | "😮" | "😢" | "🤯" | "🐱";
+export type ReactionType =
+  | "❤️"
+  | "😂"
+  | "😍"
+  | "😢"
+  | "😮"
+  | "👍"
+  | "🔥"
+  | "🤯"
+  | "🐱";
 
 export interface Reaction {
   id: string;

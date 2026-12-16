@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Avatar } from "@/components/common/Avatar";
 import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
 import { Badge } from "@/components/common/Badge";
@@ -19,8 +20,13 @@ import {
 } from "@/services/api/clowder.api";
 import {
   getFeed,
+  reactToPost,
+  applyPostReaction,
+  optimisticallyApplyPostReaction,
   type BackendPost,
 } from "@/services/api/feed.api";
+import type { ReactionType } from "@/types/systems";
+import { PostCard } from "@/components/posts/PostCard";
 import type { Clowder } from "@/types";
 
 const TABS = ["Trending", "People", "Clowders", "Posts"] as const;
@@ -201,6 +207,37 @@ export default function ExplorePage() {
     }
   }
 
+  async function handlePostReaction(postId: string, type: ReactionType) {
+    const previousPost = posts.find((post) => post.id === postId);
+    if (!previousPost) return;
+
+    setPosts((current) =>
+      current.map((post) =>
+        post.id === postId
+          ? optimisticallyApplyPostReaction(post, type)
+          : post,
+      ),
+    );
+
+    try {
+      const result = await reactToPost(postId, type);
+      setPosts((current) =>
+        current.map((post) =>
+          post.id === postId
+            ? applyPostReaction(previousPost, type, result)
+            : post,
+        ),
+      );
+    } catch (err) {
+      setPosts((current) =>
+        current.map((post) => (post.id === postId ? previousPost : post)),
+      );
+      setError(
+        err instanceof Error ? err.message : "Could not react to post.",
+      );
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[900px] px-3 py-4 sm:px-6 sm:py-6">
       <div className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/[0.1] bg-white/[0.03] mb-6 focus-within:border-[#4f9fff]/40 transition-colors">
@@ -247,7 +284,10 @@ export default function ExplorePage() {
                 Popular Posts
               </h3>
 
-              <PostList posts={filteredPosts.slice(0, 10)} />
+              <PostList
+                posts={filteredPosts.slice(0, 10)}
+                onReaction={handlePostReaction}
+              />
             </div>
           )}
 
@@ -261,17 +301,26 @@ export default function ExplorePage() {
                     key={user.id}
                     className="flex items-center gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] transition-all"
                   >
-                    <Avatar
-                      name={user.displayName || user.username}
-                      src={user.avatarUrl ?? undefined}
-                      size="lg"
-                    />
+                    <Link
+                      href={`/profile/${encodeURIComponent(user.username)}`}
+                      aria-label={`View ${user.displayName || user.username}'s profile`}
+                      className="shrink-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]"
+                    >
+                      <Avatar
+                        name={user.displayName || user.username}
+                        src={user.avatarUrl ?? undefined}
+                        size="lg"
+                      />
+                    </Link>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <p className="text-[14px] font-bold text-white truncate">
+                        <Link
+                          href={`/profile/${encodeURIComponent(user.username)}`}
+                          className="truncate text-[14px] font-bold text-white hover:text-[#7cb4ff]"
+                        >
                           {user.displayName || user.username}
-                        </p>
+                        </Link>
 
                         {user.isVerified && (
                           <span className="text-[#4f9fff] text-[11px]">
@@ -286,13 +335,31 @@ export default function ExplorePage() {
                         )}
                       </div>
 
-                      <p className="text-[12px] text-white/40">
+                      <Link
+                        href={`/profile/${encodeURIComponent(user.username)}`}
+                        className="text-[12px] text-white/40 hover:text-white/70"
+                      >
                         @{user.username}
-                      </p>
+                      </Link>
 
                       <p className="text-[12px] text-white/35 mt-1">
                         {formatNumber(user.followersCount)} followers
                       </p>
+                      {user.clone && (
+                        <Link
+                          href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+                          aria-label={`Open ${user.clone.name} chat`}
+                          className="mt-2 inline-flex items-center gap-2 text-[11px] text-white/40 hover:text-[#c4b5fd]"
+                        >
+                          <Avatar
+                            name={user.clone.name}
+                            cloneAvatarConfig={user.clone.avatarConfig}
+                            isClone
+                            size="xs"
+                          />
+                          <span>{user.clone.name} · Clone</span>
+                        </Link>
+                      )}
                     </div>
 
                     {isFollowing ? (
@@ -336,20 +403,27 @@ export default function ExplorePage() {
                   key={clowder.id}
                   className="flex items-start gap-4 p-4 rounded-xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.05] transition-all"
                 >
-                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 border border-white/[0.08] flex items-center justify-center text-xl shrink-0 overflow-hidden">
+                  <Link
+                    href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+                    aria-label={`Open ${clowder.name}`}
+                    className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#a78bfa]/20 to-[#22d3ee]/20 text-xl"
+                  >
                     {clowder.avatarUrl ? (
                       <img
                         src={clowder.avatarUrl}
                         alt=""
-                        className="w-full h-full object-cover"
+                        className="h-full w-full object-cover"
                       />
                     ) : (
                       "🐾"
                     )}
-                  </div>
+                  </Link>
 
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[14px] font-bold text-white">
+                  <Link
+                    href={`/clowders/${encodeURIComponent(clowder.slug)}`}
+                    className="min-w-0 flex-1"
+                  >
+                    <p className="text-[14px] font-bold text-white hover:text-[#c4b5fd]">
                       {clowder.name}
                     </p>
 
@@ -360,7 +434,7 @@ export default function ExplorePage() {
                     <p className="text-[11px] text-white/30">
                       {formatNumber(clowder.membersCount)} members
                     </p>
-                  </div>
+                  </Link>
 
                   <button
                     onClick={() => void handleJoin(clowder)}
@@ -377,7 +451,7 @@ export default function ExplorePage() {
           )}
 
           {tab === "Posts" && (
-            <PostList posts={filteredPosts} />
+            <PostList posts={filteredPosts} onReaction={handlePostReaction} />
           )}
         </>
       )}
@@ -385,7 +459,13 @@ export default function ExplorePage() {
   );
 }
 
-function PostList({ posts }: { posts: BackendPost[] }) {
+function PostList({
+  posts,
+  onReaction,
+}: {
+  posts: BackendPost[];
+  onReaction: (postId: string, type: ReactionType) => void | Promise<void>;
+}) {
   if (posts.length === 0) {
     return <EmptyState />;
   }
@@ -393,37 +473,11 @@ function PostList({ posts }: { posts: BackendPost[] }) {
   return (
     <div className="space-y-4">
       {posts.map((post) => (
-        <div
+        <PostCard
           key={post.id}
-          className="p-5 rounded-2xl border border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.04] transition-all"
-        >
-          <div className="flex items-center gap-3 mb-3">
-            <Avatar
-              name={post.author.displayName}
-              src={post.author.avatarUrl ?? undefined}
-              size="md"
-            />
-
-            <div>
-              <p className="text-[13px] font-semibold text-white">
-                {post.author.displayName}
-              </p>
-
-              <p className="text-[11px] text-white/35">
-                @{post.author.username}
-              </p>
-            </div>
-          </div>
-
-          <p className="text-[14px] text-white/75 leading-relaxed mb-3">
-            {post.content}
-          </p>
-
-          <div className="flex items-center gap-4 text-[12px] text-white/30">
-            <span>❤️ {formatNumber(post.likesCount)}</span>
-            <span>💬 {formatNumber(post.commentsCount)}</span>
-          </div>
-        </div>
+          post={post}
+          onReaction={onReaction}
+        />
       ))}
     </div>
   );

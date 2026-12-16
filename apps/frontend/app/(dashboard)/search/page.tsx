@@ -3,7 +3,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/common/Avatar";
 import {
@@ -18,8 +18,6 @@ import {
 import { RelationshipActionButton } from "@/components/social/RelationshipActionButton";
 
 export default function SearchPage() {
-  const router = useRouter();
-
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchedUser[]>([]);
   const [suggested, setSuggested] = useState<SearchedUser[]>([]);
@@ -234,7 +232,6 @@ export default function SearchPage() {
             onUnfollow={() => handleFollow(user, false)}
             onConnect={() => handleConnect(user)}
             onDisconnect={() => handleDisconnect(user)}
-            onProfile={() => router.push(`/profile/${user.username}`)}
           />
         ))}
       </div>
@@ -250,14 +247,12 @@ function UserCard({
   onUnfollow,
   onConnect,
   onDisconnect,
-  onProfile,
 }: {
   user: SearchedUser;
   onFollow: () => Promise<void>;
   onUnfollow: () => Promise<void>;
   onConnect: () => Promise<void>;
   onDisconnect: () => Promise<void>;
-  onProfile: () => void;
 }) {
   const [followLoading, setFollowLoading] = useState(false);
   const [connectLoading, setConnectLoading] = useState(false);
@@ -294,30 +289,33 @@ function UserCard({
   return (
     <div className="flex items-start gap-4 p-4 rounded-2xl border border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/[0.14] hover:-translate-y-0.5 transition-all">
       {/* Avatar */}
-      <div
-        onClick={onProfile}
-        className="relative shrink-0 cursor-pointer"
+      <Link
+        href={`/profile/${encodeURIComponent(user.username)}`}
+        aria-label={`View ${user.username}'s profile`}
+        className="relative shrink-0"
       >
-        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-white/10 to-white/5 border border-white/10 flex items-center justify-center text-[14px] font-semibold text-white/60">
-          {(user.displayName ?? user.username).slice(0, 2).toUpperCase()}
-        </div>
+        <Avatar
+          name={user.displayName ?? user.username}
+          src={user.avatarUrl}
+          size="lg"
+        />
 
         {user.clone && (
           <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-gradient-to-br from-[#4f9fff] to-[#a78bfa] border-2 border-[#080811] flex items-center justify-center text-[9px]">
             🐱
           </div>
         )}
-      </div>
+      </Link>
 
       {/* Info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5 flex-wrap">
-          <button
-            onClick={onProfile}
-            className="text-[14px] font-bold text-white hover:text-[#4f9fff] transition-colors text-left"
+          <Link
+            href={`/profile/${encodeURIComponent(user.username)}`}
+            className="text-left text-[14px] font-bold text-white transition-colors hover:text-[#4f9fff]"
           >
             {user.displayName ?? user.username}
-          </button>
+          </Link>
 
           {user.isVerified && (
             <span className="text-[#4f9fff] text-[11px]">✓</span>
@@ -330,12 +328,12 @@ function UserCard({
           )}
         </div>
 
-        <button
-          onClick={onProfile}
-          className="text-[12px] text-white/40 hover:text-white/60 transition-colors"
+        <Link
+          href={`/profile/${encodeURIComponent(user.username)}`}
+          className="text-[12px] text-white/40 transition-colors hover:text-white/60"
         >
           @{user.username}
-        </button>
+        </Link>
 
         {user.bio && (
           <p className="text-[12px] text-white/50 mt-1 line-clamp-1">
@@ -347,7 +345,11 @@ function UserCard({
           <span>{user.followersCount.toLocaleString()} followers</span>
 
           {user.clone && (
-            <span className="flex items-center gap-1.5">
+            <Link
+              href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
+              className="flex items-center gap-1.5 hover:text-[#c4b5fd]"
+              aria-label={`Open ${user.clone.name} chat`}
+            >
               <span>·</span>
               <Avatar
                 name={user.clone.name}
@@ -358,7 +360,7 @@ function UserCard({
               <span>
                 {user.clone.name} Lv.{user.clone.level}
               </span>
-            </span>
+            </Link>
           )}
         </div>
       </div>

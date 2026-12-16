@@ -26,6 +26,27 @@ export interface Notification {
   createdAt: string;
 }
 
+export function getNotificationHref(notification: {
+  type: string;
+  actor?: { username?: string | null } | null;
+  actorId?: string | null;
+}): string | null {
+  const type = notification.type.toUpperCase();
+
+  if ((type === "MESSAGE" || type === "CLONE_MESSAGE") && notification.actorId) {
+    return `/messages?userId=${encodeURIComponent(notification.actorId)}`;
+  }
+
+  if (notification.actor?.username) {
+    return `/profile/${encodeURIComponent(notification.actor.username)}`;
+  }
+
+  if (type === "TRAINING_COMPLETE") return "/train";
+  if (type === "CLONE_UPDATE") return "/memory";
+
+  return null;
+}
+
 export interface BrowserPushSubscription {
   endpoint: string;
   keys: {
@@ -108,4 +129,14 @@ export async function deleteNotification(
     success: boolean;
     data: { message: string };
   }>(`/notifications/${id}`);
+}
+
+export async function deleteAllNotifications(): Promise<{
+  success: boolean;
+  data: { deletedCount: number };
+}> {
+  return apiClient.delete<{
+    success: boolean;
+    data: { deletedCount: number };
+  }>("/notifications");
 }

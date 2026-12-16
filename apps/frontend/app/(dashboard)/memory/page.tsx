@@ -111,7 +111,12 @@ export default function MemoryPage() {
   // ============================================================
 
   async function handleDeleteMemory(id: string) {
-    if (deletingId) return;
+    if (
+      deletingId ||
+      !window.confirm("Delete this Clone memory? This cannot be undone.")
+    ) {
+      return;
+    }
 
     try {
       setDeletingId(id);

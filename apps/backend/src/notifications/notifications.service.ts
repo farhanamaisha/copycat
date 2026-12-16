@@ -353,4 +353,12 @@ export class NotificationsService {
       message: 'Notification deleted',
     };
   }
+
+  async deleteAllNotifications(userId: string) {
+    const result = await this.prisma.notification.deleteMany({
+      where: { userId },
+    });
+
+    return { deletedCount: result.count };
+  }
 }

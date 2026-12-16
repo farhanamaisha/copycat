@@ -127,6 +127,12 @@ export function ChatPanel({
               isClone
               cloneAvatarConfig={conversation.cloneAvatarConfig}
             />
+          ) : !isGroup ? (
+            <Avatar
+              name={displayName}
+              src={conversation.participants[0]?.avatarUrl}
+              size="sm"
+            />
           ) : (
             <div className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-gradient-to-br from-white/10 to-white/5 text-sm font-semibold text-white/60">
               {displayName.slice(0, 2).toUpperCase()}

@@ -28,6 +28,16 @@
   }
 }
 
+@keyframes clone-widget-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg);
+  }
+  50% {
+    transform: translate3d(0, -3px, 8px) rotateX(4deg) rotateY(-4deg);
+  }
+}
+
 html {
   scroll-behavior: smooth;
 }

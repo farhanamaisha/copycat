@@ -1,16 +1,11 @@
 // apps/frontend/services/api/ai.api.ts
 
-import { apiClient, extractApiErrorMessage } from "./client";
+import { apiClient, apiFetch, extractApiErrorMessage } from "./client";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
 
 if (!BASE_URL) {
   throw new Error('NEXT_PUBLIC_API_URL is not set.');
-}
-
-function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('accessToken');
 }
 
 export interface CloneChatResponse {
@@ -57,20 +52,13 @@ export interface CloneChatConversation {
 
 /**
  * Send a message to the user's Clone and get an AI-generated reply.
- * Requires the user to be logged in (reads JWT from localStorage).
+ * Requires the user to be logged in.
  */
 export async function chatWithClone(message: string): Promise<CloneChatResponse> {
-  const token = getToken();
-
-  if (!token) {
-    throw new Error('You must be logged in to chat with your Clone.');
-  }
-
-  const response = await fetch(`${BASE_URL}/ai/clone/chat`, {
+  const response = await apiFetch("/ai/clone/chat", {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ message }),
   });

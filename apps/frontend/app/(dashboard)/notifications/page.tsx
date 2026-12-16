@@ -2,12 +2,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import {
   getNotifications,
   markNotificationRead,
   markAllNotificationsRead,
   deleteNotification,
+  deleteAllNotifications,
+  getNotificationHref,
   type Notification,
 } from "@/services/api/notifications.api";
 import PushSubscriptionControl from "@/components/notifications/PushSubscriptionControl";
@@ -38,10 +41,13 @@ const FILTER_TABS = [
 type FilterTab = (typeof FILTER_TABS)[number];
 
 export default function NotificationsPage() {
+  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<FilterTab>("All");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
 
   // Load real notifications from backend
   async function loadNotifications() {
@@ -104,6 +110,15 @@ export default function NotificationsPage() {
   }
 
   async function removeNotification(id: string) {
+    if (
+      deletingId ||
+      !window.confirm("Delete this notification? This cannot be undone.")
+    ) {
+      return;
+    }
+
+    setDeletingId(id);
+    setError(null);
     try {
       await deleteNotification(id);
 
@@ -112,6 +127,41 @@ export default function NotificationsPage() {
       );
     } catch (err) {
       console.error("Failed to delete notification:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete notification.",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  async function removeAllNotifications() {
+    if (
+      deletingAll ||
+      notifications.length === 0 ||
+      !window.confirm(
+        "Delete all notifications? This action cannot be undone.",
+      )
+    ) {
+      return;
+    }
+
+    setDeletingAll(true);
+    setError(null);
+    try {
+      await deleteAllNotifications();
+      setNotifications([]);
+    } catch (err) {
+      console.error("Failed to delete all notifications:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to delete notifications.",
+      );
+    } finally {
+      setDeletingAll(false);
     }
   }
 
@@ -166,14 +216,26 @@ export default function NotificationsPage() {
           </p>
         </div>
 
-        {unreadCount > 0 && (
-          <button
-            onClick={markAllRead}
-            className="px-4 py-2 rounded-[9px] border border-white/[0.1] text-[12px] font-medium text-white/50 hover:text-white hover:border-white/20 transition-all"
-          >
-            Mark all read
-          </button>
-        )}
+        <div className="flex flex-wrap justify-end gap-2">
+          {unreadCount > 0 && (
+            <button
+              onClick={markAllRead}
+              className="px-4 py-2 rounded-[9px] border border-white/[0.1] text-[12px] font-medium text-white/50 hover:text-white hover:border-white/20 transition-all"
+            >
+              Mark all read
+            </button>
+          )}
+          {notifications.length > 0 && (
+            <button
+              type="button"
+              onClick={() => void removeAllNotifications()}
+              disabled={deletingAll}
+              className="px-4 py-2 rounded-[9px] border border-red-400/20 text-[12px] font-medium text-red-300/75 hover:text-red-300 hover:border-red-400/40 disabled:opacity-50 transition-all"
+            >
+              {deletingAll ? "Deleting…" : "Clear all"}
+            </button>
+          )}
+        </div>
       </div>
 
       <PushSubscriptionControl />
@@ -247,17 +309,33 @@ export default function NotificationsPage() {
             const cfg =
               TYPE_CONFIG[notif.type] ??
               TYPE_CONFIG.SYSTEM;
+            const href = getNotificationHref(notif);
 
             return (
               <div
                 key={notif.id}
                 onClick={() => {
                   if (!notif.isRead) {
-                    markRead(notif.id);
+                    void markRead(notif.id);
+                  }
+                  if (href) router.push(href);
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    event.target === event.currentTarget &&
+                    href &&
+                    (event.key === "Enter" || event.key === " ")
+                  ) {
+                    event.preventDefault();
+                    if (!notif.isRead) void markRead(notif.id);
+                    router.push(href);
                   }
                 }}
+                role={href ? "link" : undefined}
+                tabIndex={href ? 0 : undefined}
                 className={cn(
                   "group flex items-start gap-3.5 px-5 py-4 transition-colors cursor-pointer",
+                  href && "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]",
                   !notif.isRead
                     ? "bg-[#4f9fff]/[0.03] hover:bg-[#4f9fff]/[0.06]"
                     : "hover:bg-white/[0.03]",
@@ -310,11 +388,13 @@ export default function NotificationsPage() {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      removeNotification(notif.id);
+                      void removeNotification(notif.id);
                     }}
-                    className="opacity-0 group-hover:opacity-100 w-5 h-5 rounded flex items-center justify-center text-white/20 hover:text-white/60 transition-all text-[11px]"
+                    disabled={deletingId === notif.id || deletingAll}
+                    aria-label={`Delete notification: ${notif.title}`}
+                    className="opacity-0 group-hover:opacity-100 w-5 h-5 rounded flex items-center justify-center text-white/20 hover:text-white/60 disabled:opacity-50 transition-all text-[11px]"
                   >
-                    ✕
+                    {deletingId === notif.id ? "…" : "✕"}
                   </button>
                 </div>
               </div>
