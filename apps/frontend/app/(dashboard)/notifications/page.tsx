@@ -11,6 +11,7 @@ import {
   deleteNotification,
   deleteAllNotifications,
   getNotificationHref,
+  type NotificationCursor,
   type Notification,
 } from "@/services/api/notifications.api";
 import PushSubscriptionControl from "@/components/notifications/PushSubscriptionControl";
@@ -43,8 +44,11 @@ type FilterTab = (typeof FILTER_TABS)[number];
 export default function NotificationsPage() {
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [nextCursor, setNextCursor] = useState<NotificationCursor | null>(null);
   const [filter, setFilter] = useState<FilterTab>("All");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -52,12 +56,11 @@ export default function NotificationsPage() {
   // Load real notifications from backend
   async function loadNotifications() {
     try {
-      setLoading(true);
-      setError(null);
-
       const response = await getNotifications();
 
       setNotifications(response.data);
+      setUnreadCount(response.unreadCount);
+      setNextCursor(response.nextCursor);
     } catch (err) {
       console.error("Failed to load notifications:", err);
       setError(
@@ -71,12 +74,43 @@ export default function NotificationsPage() {
   }
 
   useEffect(() => {
-    loadNotifications();
+    void loadNotifications();
   }, []);
 
-  const unreadCount = notifications.filter(
-    (n) => !n.isRead,
-  ).length;
+  function retryLoading() {
+    setLoading(true);
+    setError(null);
+    void loadNotifications();
+  }
+
+  async function loadMoreNotifications() {
+    if (!nextCursor || loadingMore) return;
+
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const response = await getNotifications(false, nextCursor);
+      setNotifications((current) => {
+        const existingIds = new Set(current.map((notification) => notification.id));
+        return [
+          ...current,
+          ...response.data.filter(
+            (notification) => !existingIds.has(notification.id),
+          ),
+        ];
+      });
+      setUnreadCount(response.unreadCount);
+      setNextCursor(response.nextCursor);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load older notifications.",
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function markAllRead() {
     try {
@@ -88,6 +122,7 @@ export default function NotificationsPage() {
           isRead: true,
         })),
       );
+      setUnreadCount(0);
     } catch (err) {
       console.error("Failed to mark all notifications as read:", err);
     }
@@ -96,6 +131,9 @@ export default function NotificationsPage() {
   async function markRead(id: string) {
     try {
       await markNotificationRead(id);
+      const wasUnread = notifications.some(
+        (notification) => notification.id === id && !notification.isRead,
+      );
 
       setNotifications((prev) =>
         prev.map((n) =>
@@ -104,6 +142,7 @@ export default function NotificationsPage() {
             : n,
         ),
       );
+      if (wasUnread) setUnreadCount((count) => Math.max(0, count - 1));
     } catch (err) {
       console.error("Failed to mark notification as read:", err);
     }
@@ -125,6 +164,10 @@ export default function NotificationsPage() {
       setNotifications((prev) =>
         prev.filter((n) => n.id !== id),
       );
+      const wasUnread = notifications.some(
+        (notification) => notification.id === id && !notification.isRead,
+      );
+      if (wasUnread) setUnreadCount((count) => Math.max(0, count - 1));
     } catch (err) {
       console.error("Failed to delete notification:", err);
       setError(
@@ -153,6 +196,8 @@ export default function NotificationsPage() {
     try {
       await deleteAllNotifications();
       setNotifications([]);
+      setUnreadCount(0);
+      setNextCursor(null);
     } catch (err) {
       console.error("Failed to delete all notifications:", err);
       setError(
@@ -201,7 +246,7 @@ export default function NotificationsPage() {
   return (
     <div className="mx-auto w-full max-w-[680px] px-3 py-4 sm:px-6 sm:py-6">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-white tracking-tight">
             Notifications
@@ -216,7 +261,7 @@ export default function NotificationsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
           {unreadCount > 0 && (
             <button
               onClick={markAllRead}
@@ -272,7 +317,7 @@ export default function NotificationsPage() {
           </p>
 
           <button
-            onClick={loadNotifications}
+            onClick={retryLoading}
             className="mt-2 text-[12px] text-white/50 hover:text-white transition-colors"
           >
             Try again
@@ -334,7 +379,7 @@ export default function NotificationsPage() {
                 role={href ? "link" : undefined}
                 tabIndex={href ? 0 : undefined}
                 className={cn(
-                  "group flex items-start gap-3.5 px-5 py-4 transition-colors cursor-pointer",
+                  "group flex items-start gap-3 px-3 py-4 transition-colors cursor-pointer sm:gap-3.5 sm:px-5",
                   href && "focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4f9fff]",
                   !notif.isRead
                     ? "bg-[#4f9fff]/[0.03] hover:bg-[#4f9fff]/[0.06]"
@@ -380,7 +425,7 @@ export default function NotificationsPage() {
                 </div>
 
                 {/* Unread + delete */}
-                <div className="flex flex-col items-end gap-2 shrink-0">
+                <div className="flex shrink-0 flex-col items-end gap-1">
                   {!notif.isRead && (
                     <span className="w-2 h-2 rounded-full bg-[#4f9fff] shadow-[0_0_6px_rgba(79,159,255,0.6)]" />
                   )}
@@ -392,7 +437,7 @@ export default function NotificationsPage() {
                     }}
                     disabled={deletingId === notif.id || deletingAll}
                     aria-label={`Delete notification: ${notif.title}`}
-                    className="opacity-0 group-hover:opacity-100 w-5 h-5 rounded flex items-center justify-center text-white/20 hover:text-white/60 disabled:opacity-50 transition-all text-[11px]"
+                    className="flex h-10 w-10 items-center justify-center rounded text-white/50 transition-colors hover:text-white disabled:opacity-50 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
                   >
                     {deletingId === notif.id ? "…" : "✕"}
                   </button>
@@ -401,6 +446,16 @@ export default function NotificationsPage() {
             );
           })}
         </div>
+      )}
+      {nextCursor && !loading && (
+        <button
+          type="button"
+          onClick={() => void loadMoreNotifications()}
+          disabled={loadingMore}
+          className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.02] text-[13px] font-medium text-white/60 transition hover:bg-white/[0.05] hover:text-white disabled:opacity-50"
+        >
+          {loadingMore ? "Loading…" : "Load older notifications"}
+        </button>
       )}
     </div>
   );

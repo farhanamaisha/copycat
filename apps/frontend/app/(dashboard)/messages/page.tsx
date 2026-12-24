@@ -14,6 +14,7 @@ import { Avatar } from "@/components/common/Avatar";
 import { cn, formatRelativeTime } from "@/lib/utils";
 import {
   chatWithPublicClone,
+  deleteCloneChatHistory,
   getCloneChatHistory,
   getCloneConversations,
   type CloneChatConversation,
@@ -24,12 +25,14 @@ import {
   getMessages,
   openConversation,
   sendMessage,
+  deleteDirectConversation,
   deleteDirectMessage,
   type Conversation as DirectConversation,
   type DirectMessage,
 } from "@/services/api/message.api";
 import { getCloneByUserId } from "@/services/api/clone.api";
 import { getUserByUsername } from "@/services/api/user.api";
+import { getConnectionStatus } from "@/services/api/social.api";
 import { useCurrentUser } from "@/hooks/useDashboard";
 
 interface ConversationItem {
@@ -83,6 +86,19 @@ function saveLastConversationId(userId: string, conversationId: string): void {
     );
   } catch (error) {
     console.warn("Could not save the last conversation:", error);
+  }
+}
+
+function clearLastConversationId(userId: string, conversationId: string): void {
+  try {
+    if (
+      window.localStorage.getItem(getLastConversationStorageKey(userId)) ===
+      conversationId
+    ) {
+      window.localStorage.removeItem(getLastConversationStorageKey(userId));
+    }
+  } catch (error) {
+    console.warn("Could not clear the last conversation:", error);
   }
 }
 
@@ -283,6 +299,7 @@ function MessagesContent() {
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+  const [deletingConversationId, setDeletingConversationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -356,13 +373,22 @@ function MessagesContent() {
 
       let requestedClone: ConversationItem | null = null;
       if (cloneOwnerIdFromUrl && usernameFromUrl) {
-        const [remoteClone, owner] = await Promise.all([
+        const [remoteClone, owner, connection] = await Promise.all([
           getCloneByUserId(cloneOwnerIdFromUrl),
           getUserByUsername(usernameFromUrl),
+          cloneOwnerIdFromUrl === user.id
+            ? Promise.resolve(null)
+            : getConnectionStatus(cloneOwnerIdFromUrl),
         ]);
         if (requestId !== conversationLoadRequestRef.current) return;
         if (owner.id !== cloneOwnerIdFromUrl || remoteClone.userId !== owner.id) {
           throw new Error("The requested Clone does not match this profile.");
+        }
+        if (
+          owner.id !== user.id &&
+          connection?.data.status !== "ACCEPTED"
+        ) {
+          throw new Error("Connect with this user to chat with their Clone.");
         }
 
         requestedClone = {
@@ -820,6 +846,50 @@ function MessagesContent() {
     }
   }
 
+  async function handleDeleteConversation(conversation: ConversationItem) {
+    if (deletingConversationId) return;
+    const confirmation =
+      conversation.type === "direct"
+        ? "Remove this chat from your inbox? The other person will keep their chat history."
+        : "Delete this Clone chat and its history? Only you can see this conversation.";
+    if (!window.confirm(confirmation)) return;
+
+    setDeletingConversationId(conversation.id);
+    setError(null);
+    try {
+      if (conversation.type === "direct") {
+        await deleteDirectConversation(conversation.id);
+      } else if (conversation.cloneOwnerId) {
+        await deleteCloneChatHistory(conversation.cloneOwnerId);
+      } else {
+        throw new Error("The Clone owner is unavailable.");
+      }
+
+      setConversations((current) =>
+        current.filter((item) => item.id !== conversation.id),
+      );
+      setMessages((current) => {
+        const next = { ...current };
+        delete next[conversation.id];
+        return next;
+      });
+      if (user) clearLastConversationId(user.id, conversation.id);
+      if (activeIdRef.current === conversation.id) {
+        activeIdRef.current = null;
+        setActiveId(null);
+        setIsLoadingMessages(false);
+      }
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete this chat.",
+      );
+    } finally {
+      setDeletingConversationId(null);
+    }
+  }
+
   if (profileLoading || isLoading) {
     return (
       <div className="flex h-[calc(100dvh-56px)] items-center justify-center text-sm text-white/40">
@@ -937,6 +1007,25 @@ function MessagesContent() {
                       {conversation.lastMessage}
                     </span>
                   )}
+              </button>
+              <button
+                  type="button"
+                  onClick={() => void handleDeleteConversation(conversation)}
+                  disabled={deletingConversationId !== null}
+                  aria-label={`Delete ${conversation.name} chat`}
+                  title="Delete chat"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-white/35 transition-colors hover:bg-red-400/10 hover:text-red-300 disabled:opacity-40"
+              >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    className="h-4 w-4"
+                  >
+                    <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" />
+                  </svg>
               </button>
             </div>
           ))}

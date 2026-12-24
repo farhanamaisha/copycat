@@ -26,6 +26,18 @@ export interface Notification {
   createdAt: string;
 }
 
+export interface NotificationCursor {
+  id: string;
+  createdAt: string;
+}
+
+export interface NotificationPage {
+  success: boolean;
+  data: Notification[];
+  unreadCount: number;
+  nextCursor: NotificationCursor | null;
+}
+
 export function getNotificationHref(notification: {
   type: string;
   actor?: { username?: string | null } | null;
@@ -75,16 +87,17 @@ export async function removePushSubscription(
 
 export async function getNotifications(
   unreadOnly = false,
-): Promise<{
-  success: boolean;
-  data: Notification[];
-}> {
-  return apiClient.get<{
-    success: boolean;
-    data: Notification[];
-  }>(
-    `/notifications${unreadOnly ? "?unreadOnly=true" : ""}`,
-  );
+  cursor?: NotificationCursor | null,
+): Promise<NotificationPage> {
+  const query = new URLSearchParams();
+  if (unreadOnly) query.set("unreadOnly", "true");
+  if (cursor) {
+    query.set("before", cursor.createdAt);
+    query.set("beforeId", cursor.id);
+  }
+
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return apiClient.get<NotificationPage>(`/notifications${suffix}`);
 }
 
 export async function getUnreadCount(): Promise<{

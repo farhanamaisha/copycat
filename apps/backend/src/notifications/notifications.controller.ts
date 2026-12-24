@@ -86,16 +86,21 @@ export class NotificationsController {
   async getNotifications(
     @Req() req: RequestWithUser,
     @Query('unreadOnly') unreadOnly?: string,
+    @Query('before') beforeCreatedAt?: string,
+    @Query('beforeId') beforeId?: string,
   ) {
-    const notifications =
-      await this.notificationsService.getNotifications(
-        req.user.userId,
-        unreadOnly === 'true',
-      );
+    const page = await this.notificationsService.getNotifications(
+      req.user.userId,
+      unreadOnly === 'true',
+      beforeCreatedAt,
+      beforeId,
+    );
 
     return {
       success: true,
-      data: notifications,
+      data: page.notifications,
+      unreadCount: page.unreadCount,
+      nextCursor: page.nextCursor,
     };
   }
 

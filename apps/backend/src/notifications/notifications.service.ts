@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -7,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import webpush from 'web-push';
+
+const NOTIFICATION_PAGE_SIZE = 30;
 
 function getWebPushStatusCode(error: unknown): number | undefined {
   if (
@@ -64,6 +67,7 @@ export class NotificationsService {
       | 'SYSTEM';
     title: string;
     message: string;
+    push?: { title: string; body: string; url: string };
     postId?: string;
     commentId?: string;
     referenceId?: string;
@@ -124,11 +128,14 @@ export class NotificationsService {
       return existing;
     }
 
-    void this.sendPushNotification(data.userId, {
-      title: data.title,
-      body: data.message,
-      url: '/notifications',
-    });
+    void this.sendPushNotification(
+      data.userId,
+      data.push ?? {
+        title: data.title,
+        body: data.message,
+        url: '/notifications',
+      },
+    );
 
     return notification;
   }
@@ -240,14 +247,44 @@ export class NotificationsService {
   async getNotifications(
     userId: string,
     unreadOnly = false,
+    beforeCreatedAt?: string,
+    beforeId?: string,
   ) {
-    const notifications =
-      await this.prisma.notification.findMany({
-        where: {
-          userId,
-          ...(unreadOnly ? { isRead: false } : {}),
-        },
-        include: {
+    const hasCursor = Boolean(beforeCreatedAt || beforeId);
+    if (hasCursor && (!beforeCreatedAt || !beforeId)) {
+      throw new BadRequestException('Invalid notification cursor.');
+    }
+
+    const cursorDate = beforeCreatedAt ? new Date(beforeCreatedAt) : null;
+    if (cursorDate && !Number.isFinite(cursorDate.getTime())) {
+      throw new BadRequestException('Invalid notification cursor.');
+    }
+
+    const where = {
+      userId,
+      ...(unreadOnly ? { isRead: false } : {}),
+      ...(cursorDate && beforeId
+        ? {
+            OR: [
+              { createdAt: { lt: cursorDate } },
+              { createdAt: cursorDate, id: { lt: beforeId } },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, unreadCount] = await Promise.all([
+      this.prisma.notification.findMany({
+        where,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          message: true,
+          isRead: true,
+          actorId: true,
+          referenceId: true,
+          createdAt: true,
           actor: {
             select: {
               id: true,
@@ -257,12 +294,28 @@ export class NotificationsService {
             },
           },
         },
-        orderBy: {
-          createdAt: 'desc',
-        },
-      });
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: NOTIFICATION_PAGE_SIZE + 1,
+      }),
+      this.prisma.notification.count({
+        where: { userId, isRead: false },
+      }),
+    ]);
 
-    return notifications;
+    const hasMore = rows.length > NOTIFICATION_PAGE_SIZE;
+    const notifications = hasMore
+      ? rows.slice(0, NOTIFICATION_PAGE_SIZE)
+      : rows;
+    const last = notifications[notifications.length - 1];
+
+    return {
+      notifications,
+      unreadCount,
+      nextCursor:
+        hasMore && last
+          ? { id: last.id, createdAt: last.createdAt.toISOString() }
+          : null,
+    };
   }
 
   // Get unread notification count

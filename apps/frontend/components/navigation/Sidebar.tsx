@@ -9,7 +9,10 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/common/Avatar";
 import { Icons } from "@/components/common/Icons";
 import { ROUTES } from "@/constants";
-import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
+import {
+  useCurrentUser,
+  useUnreadNotificationCount,
+} from "@/hooks/useDashboard";
 import { getConversations } from "@/services/api/message.api";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -44,7 +47,7 @@ export function Sidebar() {
   const router = useRouter();
   const { user, clone, isLoading } = useCurrentUser();
   const { logout } = useAuth();
-  const { unreadCount } = useNotifications();
+  const unreadCount = useUnreadNotificationCount();
   const userId = user?.id;
   const [unreadMessageData, setUnreadMessageData] = useState<{
     userId: string;

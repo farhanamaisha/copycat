@@ -19,6 +19,7 @@ describe('AuthService sessions', () => {
     refreshToken: string;
     expiresAt: Date;
   }>;
+  let deleteUser: jest.Mock;
   const user = {
     id: 'user-1',
     email: 'cat@example.com',
@@ -34,9 +35,11 @@ describe('AuthService sessions', () => {
 
   beforeEach(() => {
     sessions = [];
+    deleteUser = jest.fn().mockResolvedValue(user);
     prisma = {
       user: {
         findUnique: jest.fn().mockResolvedValue(user),
+        delete: deleteUser,
       },
       session: {
         create: jest.fn().mockImplementation(({ data }) => {
@@ -159,5 +162,25 @@ describe('AuthService sessions', () => {
     await expect(service.refresh(login.refreshToken)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  it('deletes the authenticated account only after password reauthentication', async () => {
+    await expect(service.deleteAccount(user.id, 'password')).resolves.toEqual({
+      message: 'Your account has been deleted.',
+    });
+
+    expect(deleteUser).toHaveBeenCalledWith({
+      where: { id: user.id },
+    });
+  });
+
+  it('rejects account deletion with an incorrect password', async () => {
+    (bcrypt.compare as jest.Mock).mockResolvedValueOnce(false);
+
+    await expect(
+      service.deleteAccount(user.id, 'wrong-password'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 });

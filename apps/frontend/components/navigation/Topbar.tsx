@@ -7,7 +7,10 @@ import { Icons } from "@/components/common/Icons";
 import { Avatar } from "@/components/common/Avatar";
 import { NotificationsPanel } from "@/components/notifications/NotificationsPanel";
 import { CreatePostModal } from "@/components/posts/CreatePostModal";
-import { useCurrentUser, useNotifications } from "@/hooks/useDashboard";
+import {
+  useCurrentUser,
+  useUnreadNotificationCount,
+} from "@/hooks/useDashboard";
 import { createPost } from "@/services/api/feed.api";
 import { ROUTES } from "@/constants";
 import { cn } from "@/lib/utils";
@@ -16,7 +19,7 @@ import { useAuth } from "@/contexts/AuthContext";
 export function Topbar() {
   const { user, clone, isLoading } = useCurrentUser();
   const { logout } = useAuth();
-  const { unreadCount } = useNotifications();
+  const unreadCount = useUnreadNotificationCount();
   const [showPostModal, setShowPostModal] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);

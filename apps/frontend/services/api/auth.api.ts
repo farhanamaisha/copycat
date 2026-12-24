@@ -39,6 +39,14 @@ export async function logoutUser(): Promise<void> {
   setAccessToken(null);
 }
 
+export async function deleteAccount(password: string): Promise<ApiMessageResponse> {
+  const response = await apiClient.delete<ApiMessageResponse>("/auth/account", {
+    password,
+  });
+  setAccessToken(null);
+  return response;
+}
+
 export async function refreshToken(): Promise<{ accessToken: string }> {
   const response = await apiClient.post<{ accessToken: string }>(
     "/auth/refresh",

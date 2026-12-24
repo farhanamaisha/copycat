@@ -36,9 +36,15 @@ describe('MessagesService', () => {
   };
 
   let prisma: {
+    connection: { findFirst: jest.Mock };
+    conversationHide: {
+      deleteMany: jest.Mock;
+      upsert: jest.Mock;
+    };
     user: { findUnique: jest.Mock };
     directConversation: {
       findFirst: jest.Mock;
+      findMany: jest.Mock;
       upsert: jest.Mock;
       update: jest.Mock;
     };
@@ -52,6 +58,7 @@ describe('MessagesService', () => {
     $transaction: jest.Mock;
   };
   let transaction: {
+    conversationHide: { deleteMany: jest.Mock };
     message: { create: jest.Mock };
     directConversation: { update: jest.Mock };
   };
@@ -60,13 +67,24 @@ describe('MessagesService', () => {
 
   beforeEach(() => {
     transaction = {
+      conversationHide: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       message: { create: jest.fn() },
       directConversation: { update: jest.fn().mockResolvedValue({}) },
     };
     prisma = {
+      connection: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'connection-id' }),
+      },
+      conversationHide: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
       user: { findUnique: jest.fn() },
       directConversation: {
         findFirst: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         upsert: jest.fn(),
         update: jest.fn(),
       },
@@ -105,9 +123,45 @@ describe('MessagesService', () => {
         userBId: 'user-b',
       },
     });
+    expect(prisma.connection.findFirst).toHaveBeenCalledWith({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { senderId: userB.id, receiverId: userA.id },
+          { senderId: userA.id, receiverId: userB.id },
+        ],
+      },
+      select: { id: true },
+    });
     expect(result.id).toBe('conversation-id');
     expect(result.participant.id).toBe(userA.id);
     expect(result.lastMessage).toBeNull();
+  });
+
+  it('blocks opening a conversation unless the connection is accepted', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: userA.id });
+    prisma.connection.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.openConversation(userB.id, userA.id),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(prisma.directConversation.upsert).not.toHaveBeenCalled();
+  });
+
+  it('excludes conversations hidden from the current participant', async () => {
+    await expect(service.getConversations(userA.id)).resolves.toEqual([]);
+
+    expect(prisma.directConversation.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            { OR: [{ userAId: userA.id }, { userBId: userA.id }] },
+            { hiddenFor: { none: { userId: userA.id } } },
+          ],
+        },
+      }),
+    );
   });
 
   it('blocks participants outside a conversation before reading messages', async () => {
@@ -160,6 +214,35 @@ describe('MessagesService', () => {
 
     expect(prisma.message.findFirst).not.toHaveBeenCalled();
     expect(prisma.message.delete).not.toHaveBeenCalled();
+  });
+
+  it('hides a conversation only for the authenticated participant', async () => {
+    prisma.directConversation.findFirst.mockResolvedValue({ id: conversation.id });
+
+    await expect(
+      service.deleteConversation(conversation.id, userA.id),
+    ).resolves.toEqual({ success: true });
+
+    expect(prisma.conversationHide.upsert).toHaveBeenCalledWith({
+      where: {
+        conversationId_userId: {
+          conversationId: conversation.id,
+          userId: userA.id,
+        },
+      },
+      update: {},
+      create: { conversationId: conversation.id, userId: userA.id },
+    });
+  });
+
+  it('does not hide conversations that belong to another user', async () => {
+    prisma.directConversation.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.deleteConversation(conversation.id, 'intruder'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    expect(prisma.conversationHide.upsert).not.toHaveBeenCalled();
   });
 
   it('marks received messages read and returns their persisted order', async () => {
@@ -220,6 +303,36 @@ describe('MessagesService', () => {
     );
     expect(result.content).toBe('Hello Bob');
     expect(result.conversationId).toBe('conversation-id');
-    expect(notifications.createNotification).toHaveBeenCalled();
+    expect(transaction.conversationHide.deleteMany).toHaveBeenCalledWith({
+      where: {
+        conversationId: conversation.id,
+        userId: { in: [userA.id, userB.id] },
+      },
+    });
+    expect(notifications.createNotification).toHaveBeenCalledWith({
+      userId: userB.id,
+      actorId: userA.id,
+      type: 'MESSAGE',
+      title: 'New message',
+      message: 'You received a new message.',
+      referenceId: 'message-id',
+      push: {
+        title: 'Alice sent you a message',
+        body: 'Hello Bob',
+        url: '/messages?conversationId=conversation-id',
+      },
+    });
+  });
+
+  it('blocks sending messages unless the connection is accepted', async () => {
+    prisma.user.findUnique.mockResolvedValue({ id: userB.id });
+    prisma.connection.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.sendMessage(userA.id, userB.id, 'Hello'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(prisma.directConversation.upsert).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,8 @@ describe('NotificationsService deletion', () => {
   let prisma: {
     notification: {
       findFirst: jest.Mock;
+      findMany: jest.Mock;
+      count: jest.Mock;
       delete: jest.Mock;
       deleteMany: jest.Mock;
     };
@@ -16,6 +18,8 @@ describe('NotificationsService deletion', () => {
     prisma = {
       notification: {
         findFirst: jest.fn(),
+        findMany: jest.fn(),
+        count: jest.fn().mockResolvedValue(0),
         delete: jest.fn().mockResolvedValue({}),
         deleteMany: jest.fn().mockResolvedValue({ count: 2 }),
       },
@@ -56,5 +60,45 @@ describe('NotificationsService deletion', () => {
     expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'user-1' },
     });
+  });
+
+  it('returns a small newest-first page and cursor instead of the full history', async () => {
+    const rows = Array.from({ length: 31 }, (_, index) => ({
+      id: `notification-${index}`,
+      type: 'MESSAGE',
+      title: 'New message',
+      message: 'A new message arrived.',
+      isRead: false,
+      actorId: 'actor-1',
+      referenceId: null,
+      createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, 31 - index)),
+      actor: null,
+    }));
+    prisma.notification.findMany.mockResolvedValue(rows);
+    prisma.notification.count.mockResolvedValue(31);
+
+    const page = await service.getNotifications('user-1');
+
+    expect(page.notifications).toHaveLength(30);
+    expect(page.unreadCount).toBe(31);
+    expect(page.nextCursor).toEqual({
+      id: 'notification-29',
+      createdAt: rows[29].createdAt.toISOString(),
+    });
+    expect(prisma.notification.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        take: 31,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        where: { userId: 'user-1' },
+      }),
+    );
+  });
+
+  it('rejects an incomplete notification cursor', async () => {
+    await expect(
+      service.getNotifications('user-1', false, '2026-01-01T00:00:00.000Z'),
+    ).rejects.toThrow('Invalid notification cursor.');
+
+    expect(prisma.notification.findMany).not.toHaveBeenCalled();
   });
 });

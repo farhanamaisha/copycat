@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ## Web Push notifications
 
-Generate a VAPID key pair from `apps/backend` with `npx web-push generate-vapid-keys`. Set the public key as both `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PUBLIC_KEY`, and set the private key as `VAPID_PRIVATE_KEY` in the relevant frontend/backend environments. Then apply the backend migrations with `npm exec --workspace apps/backend -- prisma migrate deploy`. Push permission is requested by the user from the Notifications page; the app continues to use in-app notifications if push is not configured.
+Generate a VAPID key pair from `apps/backend` with `npx web-push generate-vapid-keys`. Set the public key as both `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PUBLIC_KEY`, and set the private key as `VAPID_PRIVATE_KEY` in the relevant frontend/backend environments. Then apply the backend migrations with `npm exec --workspace apps/backend -- prisma migrate deploy`. Push permission is requested by the user from the Notifications page on each browser/device; the app continues to use in-app notifications if push is not configured. Direct-message push alerts open the relevant conversation when tapped.
 
 ## End-to-end evaluation
 

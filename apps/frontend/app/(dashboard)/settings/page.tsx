@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/common/Avatar";
 import { useAuth } from "@/contexts/AuthContext";
+import { deleteAccount } from "@/services/api/auth.api";
 import {
   getCurrentUser,
   removeProfileAvatar,
@@ -83,7 +85,8 @@ interface ProfileForm {
 }
 
 export default function SettingsPage() {
-  const { replaceUser } = useAuth();
+  const { replaceUser, clearSession } = useAuth();
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("Profile");
   const [profile, setProfile] = useState<ProfileForm | null>(null);
   const [cloneName, setCloneName] = useState("");
@@ -95,6 +98,8 @@ export default function SettingsPage() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cloneError, setCloneError] = useState<string | null>(null);
+  const [accountPassword, setAccountPassword] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -184,6 +189,33 @@ export default function SettingsPage() {
       );
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (!accountPassword || deletingAccount) return;
+    if (
+      !window.confirm(
+        "Permanently delete your Copy Cat account and its data? This cannot be undone.",
+      )
+    ) {
+      return;
+    }
+
+    setDeletingAccount(true);
+    setError(null);
+    try {
+      await deleteAccount(accountPassword);
+      clearSession();
+      router.replace("/sign-in");
+    } catch (deleteError) {
+      setError(
+        deleteError instanceof Error
+          ? deleteError.message
+          : "Could not delete your account.",
+      );
+    } finally {
+      setDeletingAccount(false);
     }
   }
 
@@ -455,6 +487,38 @@ export default function SettingsPage() {
                 >
                   Save profile
                 </SaveButton>
+
+                <section className="space-y-3 rounded-xl border border-red-400/20 bg-red-400/[0.04] p-4">
+                  <div>
+                    <h3 className="text-[13px] font-semibold text-red-300">
+                      Delete account
+                    </h3>
+                    <p className="mt-1 text-[12px] leading-relaxed text-white/45">
+                      Permanently removes your account and data, and signs out
+                      all devices. Enter your password to continue.
+                    </p>
+                  </div>
+                  <label className="block">
+                    <span className="mb-1.5 block text-[12px] font-medium text-white/50">
+                      Current password
+                    </span>
+                    <input
+                      type="password"
+                      autoComplete="current-password"
+                      value={accountPassword}
+                      onChange={(event) => setAccountPassword(event.target.value)}
+                      className="w-full rounded-[9px] border border-white/[0.08] bg-white/[0.04] px-3 py-2.5 text-[13px] text-white outline-none focus:border-red-400/40"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteAccount()}
+                    disabled={!accountPassword || deletingAccount}
+                    className="min-h-11 rounded-[9px] border border-red-400/30 px-4 py-2 text-[13px] font-semibold text-red-300 transition-colors hover:bg-red-400/10 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    {deletingAccount ? "Deleting account..." : "Delete my account"}
+                  </button>
+                </section>
               </div>
             )}
 

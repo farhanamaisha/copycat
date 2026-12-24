@@ -100,6 +100,14 @@ export async function getCloneChatHistory(
   );
 }
 
+export async function deleteCloneChatHistory(
+  cloneOwnerId: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/ai/clone/${encodeURIComponent(cloneOwnerId)}/history`,
+  );
+}
+
 export async function getCloneConversations(): Promise<
   CloneChatConversation[]
 > {

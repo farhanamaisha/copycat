@@ -17,6 +17,7 @@ interface AuthContextType {
   loading: boolean;
   replaceUser: (user: User) => void;
   logout: () => Promise<void>;
+  clearSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -24,6 +25,7 @@ const AuthContext = createContext<AuthContextType>({
   loading: true,
   replaceUser: () => undefined,
   logout: async () => undefined,
+  clearSession: () => undefined,
 });
 
 export function AuthProvider({
@@ -89,6 +91,16 @@ export function AuthProvider({
     localStorage.setItem("copycat-auth-logout", Date.now().toString());
   }
 
+  function clearSession() {
+    setAccessToken(null);
+    setUser(null);
+    try {
+      localStorage.setItem("copycat-auth-logout", Date.now().toString());
+    } catch (error) {
+      console.warn("Could not notify other tabs that the session ended:", error);
+    }
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -96,6 +108,7 @@ export function AuthProvider({
         loading,
         replaceUser: setUser,
         logout,
+        clearSession,
       }}
     >
       {children}

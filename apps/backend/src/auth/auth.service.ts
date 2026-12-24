@@ -364,6 +364,24 @@ export class AuthService {
     });
   }
 
+  async deleteAccount(userId: string, password: unknown) {
+    if (typeof password !== 'string' || password.length === 0) {
+      throw new BadRequestException('Enter your password to confirm deletion.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, password: true },
+    });
+
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      throw new UnauthorizedException('Password is incorrect.');
+    }
+
+    await this.prisma.user.delete({ where: { id: userId } });
+    return { message: 'Your account has been deleted.' };
+  }
+
   // =====================================
   // TOKEN GENERATOR
   // =====================================

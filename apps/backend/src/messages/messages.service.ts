@@ -47,17 +47,24 @@ export class MessagesService {
       throw new NotFoundException('Conversation recipient not found.');
     }
 
+    await this.assertConnected(userId, recipientId);
     const conversation = await this.findOrCreateConversation(
       userId,
       recipientId,
     );
+    await this.prisma.conversationHide.deleteMany({
+      where: { conversationId: conversation.id, userId },
+    });
     return this.getConversation(userId, conversation.id);
   }
 
   async getConversations(userId: string) {
     const conversations = await this.prisma.directConversation.findMany({
       where: {
-        OR: [{ userAId: userId }, { userBId: userId }],
+        AND: [
+          { OR: [{ userAId: userId }, { userBId: userId }] },
+          { hiddenFor: { none: { userId } } },
+        ],
       },
       include: {
         userA: { select: userSelect },
@@ -159,6 +166,7 @@ export class MessagesService {
       throw new NotFoundException('Message recipient not found.');
     }
 
+    await this.assertConnected(senderId, recipientId);
     const conversation = await this.findOrCreateConversation(
       senderId,
       recipientId,
@@ -179,6 +187,12 @@ export class MessagesService {
         where: { id: conversation.id },
         data: { updatedAt: new Date() },
       });
+      await transaction.conversationHide.deleteMany({
+        where: {
+          conversationId: conversation.id,
+          userId: { in: [senderId, recipientId] },
+        },
+      });
 
       return savedMessage;
     });
@@ -191,6 +205,11 @@ export class MessagesService {
         title: 'New message',
         message: 'You received a new message.',
         referenceId: message.id,
+        push: {
+          title: `${message.sender.displayName || message.sender.username} sent you a message`,
+          body: content.length > 140 ? `${content.slice(0, 137)}...` : content,
+          url: `/messages?conversationId=${encodeURIComponent(conversation.id)}`,
+        },
       });
     } catch (error) {
       this.logger.error(
@@ -254,6 +273,30 @@ export class MessagesService {
     return { success: true };
   }
 
+  async deleteConversation(conversationId: string, userId: string) {
+    const conversation = await this.prisma.directConversation.findFirst({
+      where: {
+        id: conversationId,
+        OR: [{ userAId: userId }, { userBId: userId }],
+      },
+      select: { id: true },
+    });
+
+    if (!conversation) {
+      throw new NotFoundException('Conversation not found.');
+    }
+
+    await this.prisma.conversationHide.upsert({
+      where: {
+        conversationId_userId: { conversationId, userId },
+      },
+      update: {},
+      create: { conversationId, userId },
+    });
+
+    return { success: true };
+  }
+
   private async findOrCreateConversation(userId: string, otherUserId: string) {
     const [userAId, userBId] = [userId, otherUserId].sort();
     const pairKey = `${userAId}:${userBId}`;
@@ -263,6 +306,25 @@ export class MessagesService {
       update: {},
       create: { pairKey, userAId, userBId },
     });
+  }
+
+  private async assertConnected(userId: string, otherUserId: string) {
+    const connection = await this.prisma.connection.findFirst({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { senderId: userId, receiverId: otherUserId },
+          { senderId: otherUserId, receiverId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!connection) {
+      throw new ForbiddenException(
+        'You must be connected to message this user.',
+      );
+    }
   }
 
   private async getConversation(userId: string, conversationId: string) {

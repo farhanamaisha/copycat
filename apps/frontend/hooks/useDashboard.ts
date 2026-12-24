@@ -2,10 +2,14 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import type { Notification } from "@/types";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { apiClient } from "@/services/api/client";
+import {
+  getNotifications,
+  getUnreadCount,
+  type Notification,
+} from "@/services/api/notifications.api";
 import { CLONE_AVATAR_UPDATED_EVENT } from "@/services/api/clone.api";
 import { getSuggestedUsers } from "@/services/api/social.api";
 import { getSuggestedClowders } from "@/services/api/clowder.api";
@@ -117,23 +121,10 @@ export function useNotifications() {
 
   const loadNotifications = useCallback(async () => {
     try {
-      setIsLoading(true);
-
-      const [notificationsResponse, unreadResponse] =
-        await Promise.all([
-          apiClient.get<{
-            success: boolean;
-            data: Notification[];
-          }>("/notifications"),
-
-          apiClient.get<{
-            success: boolean;
-            data: { count: number };
-          }>("/notifications/unread-count"),
-        ]);
+      const notificationsResponse = await getNotifications();
 
       setNotifications(notificationsResponse.data);
-      setUnreadCount(unreadResponse.data.count);
+      setUnreadCount(notificationsResponse.unreadCount);
     } catch (error) {
       console.error("Failed to load notifications:", error);
       setNotifications([]);
@@ -144,7 +135,7 @@ export function useNotifications() {
   }, []);
 
   useEffect(() => {
-    loadNotifications();
+    void loadNotifications();
   }, [loadNotifications]);
 
   const markRead = useCallback(async (notificationId: string) => {
@@ -152,6 +143,10 @@ export function useNotifications() {
       await apiClient.patch(
         `/notifications/${notificationId}/read`,
         {},
+      );
+      const wasUnread = notifications.some(
+        (notification) =>
+          notification.id === notificationId && !notification.isRead,
       );
 
       setNotifications((prev) =>
@@ -162,11 +157,13 @@ export function useNotifications() {
         ),
       );
 
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      if (wasUnread) {
+        setUnreadCount((count) => Math.max(0, count - 1));
+      }
     } catch (error) {
       console.error("Failed to mark notification as read:", error);
     }
-  }, []);
+  }, [notifications]);
 
   const markAllRead = useCallback(async () => {
     try {
@@ -193,6 +190,39 @@ export function useNotifications() {
     markAllRead,
     reloadNotifications: loadNotifications,
   };
+}
+
+export function useUnreadNotificationCount() {
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadUnreadCount() {
+      try {
+        const response = await getUnreadCount();
+        if (active) setUnreadCount(response.data.count);
+      } catch (error) {
+        if (active) {
+          console.error("Failed to load unread notification count:", error);
+        }
+      }
+    }
+
+    void loadUnreadCount();
+    const intervalId = window.setInterval(() => {
+      void loadUnreadCount();
+    }, 30_000);
+    window.addEventListener("focus", loadUnreadCount);
+
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", loadUnreadCount);
+    };
+  }, []);
+
+  return unreadCount;
 }
 
 export function useSuggestions() {

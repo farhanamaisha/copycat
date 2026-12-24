@@ -2,6 +2,7 @@
 
 import { AiService } from './ai.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { ForbiddenException } from '@nestjs/common';
 
 const mockGenerateContent = jest.fn();
 
@@ -71,6 +72,9 @@ describe('AiService', () => {
       },
     };
     const prisma = {
+      connection: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'accepted-connection' }),
+      },
       clone: { findUnique: jest.fn().mockResolvedValue(clone) },
       trainingSession: {
         findMany: jest.fn().mockResolvedValue([
@@ -132,6 +136,30 @@ describe('AiService', () => {
         .text as string;
       expect(generatedPrompt).not.toContain('Taylor Swift');
       expect(generatedPrompt).not.toContain('Neymar');
+    } finally {
+      if (previousApiKey === undefined) {
+        delete process.env.GEMINI_API_KEY;
+      } else {
+        process.env.GEMINI_API_KEY = previousApiKey;
+      }
+    }
+  });
+
+  it('blocks chatting with another user’s Clone without an accepted connection', async () => {
+    const previousApiKey = process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY = 'test-key';
+    const prisma = {
+      connection: { findFirst: jest.fn().mockResolvedValue(null) },
+      clone: { findUnique: jest.fn() },
+    };
+
+    try {
+      const service = new AiService(prisma as unknown as PrismaService);
+      await expect(
+        service.chatWithClone('requester', 'Hello', 'clone-owner'),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(prisma.clone.findUnique).not.toHaveBeenCalled();
     } finally {
       if (previousApiKey === undefined) {
         delete process.env.GEMINI_API_KEY;

@@ -53,6 +53,14 @@ export async function openConversation(
   });
 }
 
+export async function deleteDirectConversation(
+  conversationId: string,
+): Promise<void> {
+  await apiClient.delete(
+    `/messages/conversations/${encodeURIComponent(conversationId)}`,
+  );
+}
+
 export async function getMessages(
   conversationId: string,
 ): Promise<DirectMessage[]> {

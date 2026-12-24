@@ -42,6 +42,18 @@ export class MessagesController {
     );
   }
 
+  @Delete('conversations/:conversationId')
+  @UseGuards(JwtAuthGuard)
+  deleteConversation(
+    @Param('conversationId') conversationId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.messagesService.deleteConversation(
+      conversationId,
+      req.user.userId,
+    );
+  }
+
   @Get(':conversationId')
   @UseGuards(JwtAuthGuard)
   getMessages(

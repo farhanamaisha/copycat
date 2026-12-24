@@ -133,7 +133,16 @@ export async function getConnectionStatus(
 }> {
   return request(`/social/connections/status/${userId}`);
 }
-export async function sendConnection(userId: string): Promise<{ success: boolean; data: { message: string } }> {
+export async function sendConnection(userId: string): Promise<{
+  success: boolean;
+  data: {
+    message: string;
+    connection: {
+      id: string;
+      status: 'PENDING';
+    };
+  };
+}> {
   return request(`/social/connections/send/${userId}`, { method: 'POST' });
 }
 

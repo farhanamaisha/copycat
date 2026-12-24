@@ -1,6 +1,7 @@
 // apps/backend/src/ai/ai.service.ts
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -196,6 +197,7 @@ personal data, credentials, or claim to be the human. The member will review and
       throw new BadRequestException('Messages cannot exceed 2000 characters.');
     }
 
+    await this.assertCloneChatAccess(userId, cloneOwnerId);
     const clone = await this.prisma.clone.findUnique({
       where: { userId: cloneOwnerId },
       include: {
@@ -549,6 +551,7 @@ relevant memories, and previous examples above.
   }
 
   async getCloneChatHistory(userId: string, cloneOwnerId: string) {
+    await this.assertCloneChatAccess(userId, cloneOwnerId);
     const clone = await this.prisma.clone.findUnique({
       where: { userId: cloneOwnerId },
       select: { id: true },
@@ -599,24 +602,87 @@ relevant memories, and previous examples above.
       orderBy: { updatedAt: 'desc' },
     });
 
-    return conversations.map((conversation) => ({
-      id: conversation.id,
-      cloneId: conversation.cloneId,
-      cloneOwnerId: conversation.clone.userId,
-      cloneName: conversation.clone.name,
-      cloneAvatarUrl: conversation.clone.avatarUrl,
-      cloneAvatarConfig: conversation.clone.avatarConfig,
-      ownerUsername: conversation.clone.user.username,
-      ownerName:
-        conversation.clone.user.displayName ||
-        conversation.clone.user.username,
-      ownerAvatarUrl: conversation.clone.user.avatarUrl,
-      isOwnClone: conversation.clone.userId === userId,
-      lastMessage: conversation.messages[0]?.content ?? null,
-      lastMessageAt:
-        conversation.messages[0]?.createdAt.toISOString() ?? null,
-      updatedAt: conversation.updatedAt.toISOString(),
-    }));
+    const connections = await this.prisma.connection.findMany({
+      where: {
+        status: 'ACCEPTED',
+        OR: [{ senderId: userId }, { receiverId: userId }],
+      },
+      select: { senderId: true, receiverId: true },
+    });
+    const connectedUserIds = new Set(
+      connections.map((connection) =>
+        connection.senderId === userId
+          ? connection.receiverId
+          : connection.senderId,
+      ),
+    );
+
+    return conversations
+      .filter(
+        (conversation) =>
+          conversation.clone.userId === userId ||
+          connectedUserIds.has(conversation.clone.userId),
+      )
+      .map((conversation) => ({
+        id: conversation.id,
+        cloneId: conversation.cloneId,
+        cloneOwnerId: conversation.clone.userId,
+        cloneName: conversation.clone.name,
+        cloneAvatarUrl: conversation.clone.avatarUrl,
+        cloneAvatarConfig: conversation.clone.avatarConfig,
+        ownerUsername: conversation.clone.user.username,
+        ownerName:
+          conversation.clone.user.displayName ||
+          conversation.clone.user.username,
+        ownerAvatarUrl: conversation.clone.user.avatarUrl,
+        isOwnClone: conversation.clone.userId === userId,
+        lastMessage: conversation.messages[0]?.content ?? null,
+        lastMessageAt:
+          conversation.messages[0]?.createdAt.toISOString() ?? null,
+        updatedAt: conversation.updatedAt.toISOString(),
+      }));
+  }
+
+  async deleteCloneChatHistory(userId: string, cloneOwnerId: string) {
+    await this.assertCloneChatAccess(userId, cloneOwnerId);
+    const clone = await this.prisma.clone.findUnique({
+      where: { userId: cloneOwnerId },
+      select: { id: true },
+    });
+
+    if (!clone) {
+      throw new NotFoundException('Clone not found.');
+    }
+
+    await this.prisma.chatConversation.deleteMany({
+      where: { userId, cloneId: clone.id },
+    });
+
+    return { success: true };
+  }
+
+  private async assertCloneChatAccess(
+    userId: string,
+    cloneOwnerId: string,
+  ): Promise<void> {
+    if (userId === cloneOwnerId) return;
+
+    const connection = await this.prisma.connection.findFirst({
+      where: {
+        status: 'ACCEPTED',
+        OR: [
+          { senderId: userId, receiverId: cloneOwnerId },
+          { senderId: cloneOwnerId, receiverId: userId },
+        ],
+      },
+      select: { id: true },
+    });
+
+    if (!connection) {
+      throw new ForbiddenException(
+        'You must be connected to chat with this Clone.',
+      );
+    }
   }
 
   // ============================================================

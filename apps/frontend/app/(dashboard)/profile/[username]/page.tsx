@@ -66,6 +66,9 @@ export default function UserProfilePage() {
   const [isFollowing, setIsFollowing] = useState(false);
   const [connectionStatus, setConnectionStatus] =
     useState<ConnectionStatus>(initialConnectionStatus);
+  const [relationshipActionError, setRelationshipActionError] = useState<
+    string | null
+  >(null);
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
@@ -229,33 +232,33 @@ export default function UserProfilePage() {
     };
   }, [username]);
 
-  async function refreshRelationship() {
-    if (!user || !currentUser || user.id === currentUser.id) return;
-
-    const [profile, followStatus, connection] = await Promise.all([
-      getUserByUsername(username),
-      getFollowStatus(user.id),
-      getConnectionStatus(user.id),
-    ]);
-
-    setUser(profile);
-    setIsFollowing(followStatus.data.isFollowing);
-    setConnectionStatus(connection.data);
-  }
-
   async function handleFollow(shouldFollow: boolean) {
     if (!user || actionLoading || isOwnProfile) return;
 
     try {
       setActionLoading(true);
+      setRelationshipActionError(null);
 
       if (shouldFollow) await followUser(user.id);
       else await unfollowUser(user.id);
 
-      await refreshRelationship();
+      setIsFollowing(shouldFollow);
+      setUser((current) =>
+        current
+          ? {
+              ...current,
+              followersCount: Math.max(
+                0,
+                current.followersCount + (shouldFollow ? 1 : -1),
+              ),
+            }
+          : current,
+      );
     } catch (err) {
       console.error("Follow action failed:", err);
-      alert(err instanceof Error ? err.message : "Follow action failed.");
+      setRelationshipActionError(
+        err instanceof Error ? err.message : "Follow action failed.",
+      );
     } finally {
       setActionLoading(false);
     }
@@ -268,13 +271,24 @@ export default function UserProfilePage() {
 
     try {
       setActionLoading(true);
+      setRelationshipActionError(null);
 
       if (action === "send") {
-        await sendConnection(user.id);
+        const result = await sendConnection(user.id);
+        setConnectionStatus({
+          status: result.data.connection.status,
+          connectionId: result.data.connection.id,
+          isSender: true,
+        });
       }
 
       if (action === "cancel" || action === "remove") {
-        if (!connectionStatus.connectionId) return;
+        if (!connectionStatus.connectionId) {
+          setRelationshipActionError(
+            "Could not find this connection request. Refresh the profile and try again.",
+          );
+          return;
+        }
 
         const confirmed = window.confirm(
           action === "remove"
@@ -285,22 +299,38 @@ export default function UserProfilePage() {
         if (!confirmed) return;
 
         await removeConnection(connectionStatus.connectionId);
+        setConnectionStatus(initialConnectionStatus);
       }
 
       if (action === "accept" || action === "reject") {
-        if (!connectionStatus.connectionId) return;
+        if (!connectionStatus.connectionId) {
+          setRelationshipActionError(
+            "Could not find this connection request. Refresh the profile and try again.",
+          );
+          return;
+        }
 
         await respondToConnection(
           connectionStatus.connectionId,
           action === "accept" ? "ACCEPTED" : "REJECTED"
         );
+        setConnectionStatus({
+          ...connectionStatus,
+          status: action === "accept" ? "ACCEPTED" : "REJECTED",
+        });
+        if (action === "accept" && !isFollowing) {
+          setIsFollowing(true);
+          setUser((current) =>
+            current
+              ? { ...current, followersCount: current.followersCount + 1 }
+              : current,
+          );
+        }
       }
-
-      await refreshRelationship();
     } catch (err) {
       console.error("Connection action failed:", err);
-      alert(
-        err instanceof Error ? err.message : "Connection action failed."
+      setRelationshipActionError(
+        err instanceof Error ? err.message : "Connection action failed.",
       );
     } finally {
       setActionLoading(false);
@@ -308,7 +338,12 @@ export default function UserProfilePage() {
   }
 
   async function handleOpenDirectMessage() {
-    if (!user || isOwnProfile || openingDirectMessage) return;
+    if (
+      !user ||
+      isOwnProfile ||
+      connectionStatus.status !== "ACCEPTED" ||
+      openingDirectMessage
+    ) return;
 
     setOpeningDirectMessage(true);
     setChatActionError(null);
@@ -330,7 +365,13 @@ export default function UserProfilePage() {
   }
 
   async function handleMeetClone() {
-    if (!user || !user.clone || isOwnProfile || openingCloneChat) return;
+    if (
+      !user ||
+      !user.clone ||
+      isOwnProfile ||
+      connectionStatus.status !== "ACCEPTED" ||
+      openingCloneChat
+    ) return;
 
     setOpeningCloneChat(true);
     setChatActionError(null);
@@ -510,7 +551,7 @@ export default function UserProfilePage() {
         </div>
 
         <div className="px-3 pb-5 sm:px-6">
-          <div className="flex items-end justify-between -mt-10 mb-4">
+          <div className="flex flex-col items-stretch -mt-10 mb-4 sm:flex-row sm:items-end sm:justify-between">
             <div className="flex items-end gap-3">
               <Link
                 href={`/profile/${encodeURIComponent(user.username)}`}
@@ -525,7 +566,7 @@ export default function UserProfilePage() {
                 />
               </Link>
 
-              {clone && (
+              {clone && (isOwnProfile || connectionStatus.status === "ACCEPTED") && (
                 <Link
                   href={`/messages?cloneUserId=${encodeURIComponent(user.id)}&username=${encodeURIComponent(user.username)}`}
                   aria-label={`Open ${clone.name} chat`}
@@ -542,7 +583,7 @@ export default function UserProfilePage() {
               )}
             </div>
 
-            <div className="flex items-center gap-2 mb-1 flex-wrap justify-end">
+            <div className="flex flex-wrap items-center justify-start gap-2 sm:mb-1 sm:justify-end">
               {!isOwnProfile && (
                 <>
                   {isFollowing ? (
@@ -565,11 +606,12 @@ export default function UserProfilePage() {
 
                   {renderConnectionButtons()}
 
-                  <div className="flex shrink-0 items-center gap-2">
+                  {connectionStatus.status === "ACCEPTED" && (
+                  <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
                     <button
                       onClick={handleOpenDirectMessage}
                       disabled={openingDirectMessage || actionLoading}
-                      className="whitespace-nowrap rounded-[9px] bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] px-4 py-2 text-[13px] font-semibold text-white shadow-[0_0_16px_rgba(79,159,255,0.2)] transition-all hover:-translate-y-0.5 hover:shadow-[0_0_22px_rgba(79,159,255,0.35)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                      className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-[9px] bg-gradient-to-br from-[#4f9fff] to-[#7c6dfa] px-3 py-2 text-[13px] font-semibold text-white shadow-[0_0_16px_rgba(79,159,255,0.2)] transition-all hover:-translate-y-0.5 hover:shadow-[0_0_22px_rgba(79,159,255,0.35)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:flex-none sm:px-4"
                     >
                       {openingDirectMessage ? "Opening..." : "Message"}
                     </button>
@@ -577,11 +619,12 @@ export default function UserProfilePage() {
                       onClick={handleMeetClone}
                       disabled={!clone || openingCloneChat || actionLoading}
                       title={!clone ? "This user has no Clone available." : undefined}
-                      className="whitespace-nowrap rounded-[9px] border border-[#a78bfa]/30 px-4 py-2 text-[13px] font-semibold text-[#c4b5fd] transition-all hover:border-[#a78bfa]/60 hover:bg-[#a78bfa]/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                      className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-[9px] border border-[#a78bfa]/30 px-3 py-2 text-[13px] font-semibold text-[#c4b5fd] transition-all hover:border-[#a78bfa]/60 hover:bg-[#a78bfa]/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-45 sm:flex-none sm:px-4"
                     >
                       {openingCloneChat ? "Opening..." : "Meet their Clone"}
                     </button>
                   </div>
+                  )}
                 </>
               )}
             </div>
@@ -590,6 +633,14 @@ export default function UserProfilePage() {
           {chatActionError && !isOwnProfile && (
             <p role="alert" className="mb-3 text-right text-[12px] text-red-400">
               {chatActionError}
+            </p>
+          )}
+          {relationshipActionError && !isOwnProfile && (
+            <p
+              role="alert"
+              className="mb-3 text-right text-[12px] text-red-400"
+            >
+              {relationshipActionError}
             </p>
           )}
 
@@ -755,6 +806,7 @@ export default function UserProfilePage() {
                     </p>
                   </div>
                 </div>
+                {!isOwnProfile && connectionStatus.status === "ACCEPTED" ? (
                 <button
                   type="button"
                   onClick={handleMeetClone}
@@ -763,6 +815,7 @@ export default function UserProfilePage() {
                 >
                   {openingCloneChat ? "Opening..." : "Meet their Clone"}
                 </button>
+                ) : null}
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">

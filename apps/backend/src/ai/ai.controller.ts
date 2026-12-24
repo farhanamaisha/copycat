@@ -1,6 +1,7 @@
 // apps/backend/src/ai/ai.controller.ts
 import {
   Controller,
+  Delete,
   Get,
   Post,
   Body,
@@ -71,6 +72,14 @@ export class AiController {
     @Param('cloneOwnerId') cloneOwnerId: string,
   ) {
     return this.aiService.getCloneChatHistory(req.user.userId, cloneOwnerId);
+  }
+
+  @Delete('clone/:cloneOwnerId/history')
+  async deleteCloneChatHistory(
+    @Request() req: { user: { userId: string } },
+    @Param('cloneOwnerId') cloneOwnerId: string,
+  ) {
+    return this.aiService.deleteCloneChatHistory(req.user.userId, cloneOwnerId);
   }
 
   @Get('clone/conversations')

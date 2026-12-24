@@ -1,7 +1,47 @@
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL;
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 if (!BASE_URL) {
   throw new Error("NEXT_PUBLIC_API_URL is not set");
+}
+
+function isLocalNetworkHost(hostname: string): boolean {
+  const normalizedHostname = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    normalizedHostname === "localhost" ||
+    normalizedHostname === "127.0.0.1" ||
+    normalizedHostname === "::1" ||
+    normalizedHostname.endsWith(".local")
+  ) {
+    return true;
+  }
+
+  const octets = normalizedHostname.split(".").map(Number);
+  if (
+    octets.length !== 4 ||
+    octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
+  ) {
+    return false;
+  }
+
+  return (
+    octets[0] === 10 ||
+    (octets[0] === 192 && octets[1] === 168) ||
+    (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31)
+  );
+}
+
+function getApiBaseUrl(): string {
+  const apiUrl = new URL(BASE_URL);
+
+  if (
+    typeof window !== "undefined" &&
+    isLocalNetworkHost(apiUrl.hostname) &&
+    isLocalNetworkHost(window.location.hostname)
+  ) {
+    apiUrl.hostname = window.location.hostname;
+  }
+
+  return apiUrl.toString().replace(/\/$/, "");
 }
 
 let accessToken: string | null = null;
@@ -72,7 +112,7 @@ async function renewAccessToken(): Promise<string | null> {
   if (refreshRequest) return refreshRequest;
 
   const pendingRequest = (async () => {
-    const response = await fetch(`${BASE_URL}/auth/refresh`, {
+    const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
@@ -110,7 +150,7 @@ export async function apiFetch(
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    return fetch(`${BASE_URL}${path}`, {
+    return fetch(`${getApiBaseUrl()}${path}`, {
       ...options,
       headers,
       credentials: "include",

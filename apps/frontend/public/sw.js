@@ -112,12 +112,21 @@ self.addEventListener("notificationclick", (event) => {
   const path = event.notification.data?.url || "/notifications";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true })
-      .then((clients) => {
-        const client = clients.find((candidate) =>
-          new URL(candidate.url).pathname.startsWith(path),
-        );
+      .then(async (clients) => {
+        const target = new URL(path, self.location.origin);
+        if (target.origin !== self.location.origin) {
+          target.href = new URL("/notifications", self.location.origin).href;
+        }
 
-        return client ? client.focus() : self.clients.openWindow(path);
+        const client = clients.find(
+          (candidate) => new URL(candidate.url).origin === target.origin,
+        );
+        if (client) {
+          await client.navigate(target.href);
+          return client.focus();
+        }
+
+        return self.clients.openWindow(target.href);
       }),
   );
 });

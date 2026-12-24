@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Post,
   Body,
   Get,
@@ -133,6 +134,24 @@ export class AuthController {
     );
 
     return { message: 'Logged out successfully.' };
+  }
+
+  @Delete('account')
+  @UseGuards(JwtAuthGuard)
+  async deleteAccount(
+    @Request() req: RequestWithUser,
+    @Body() body: { password?: unknown },
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.deleteAccount(
+      req.user.userId,
+      body?.password,
+    );
+    response.clearCookie(
+      REFRESH_TOKEN_COOKIE,
+      getClearedRefreshCookieOptions(),
+    );
+    return result;
   }
 
   // =========================

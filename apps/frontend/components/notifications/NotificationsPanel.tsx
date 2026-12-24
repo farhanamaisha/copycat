@@ -10,8 +10,8 @@ import { useNotifications } from "@/hooks/useDashboard";
 import {
   deleteNotification,
   getNotificationHref,
+  type Notification,
 } from "@/services/api/notifications.api";
-import type { Notification } from "@/types";
 
 const TYPE_CONFIG: Record<
   string,
@@ -212,7 +212,7 @@ function NotificationRow({
           event.stopPropagation();
           onDelete();
         }}
-        className="shrink-0 rounded px-1 text-[11px] text-white/20 opacity-0 transition hover:text-red-300 group-hover:opacity-100 disabled:opacity-50"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded text-[12px] text-white/55 transition hover:text-red-300 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50"
       >
         {deleting ? "…" : "✕"}
       </button>
