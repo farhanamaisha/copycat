@@ -6,14 +6,12 @@ export function Footer() {
     <footer className="max-w-6xl mx-auto px-6 md:px-10 py-8 border-t border-white/[0.08] flex flex-col md:flex-row items-center justify-between gap-3 text-[13px] text-white/30">
       <Link href="/" className="flex items-center gap-2.5 text-[15px] font-bold text-white/80">
         <Image
-          src="/copycat-mark-transparent.png"
-          alt=""
-          aria-hidden="true"
-          width={700}
-          height={400}
-          className="h-[22px] w-[38px] rounded-[5px] object-cover"
+          src="/logo.jpeg"
+          alt="Copy Cat"
+          width={1280}
+          height={1280}
+          className="h-[36px] w-auto object-contain"
         />
-        Copy Cat
       </Link>
       <div>© 2026 Copy Cat. All rights reserved.</div>
       <div className="flex gap-5">

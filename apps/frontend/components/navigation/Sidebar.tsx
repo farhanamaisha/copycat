@@ -117,16 +117,12 @@ export function Sidebar() {
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.06]">
         <Image
-          src="/copycat-mark-transparent.png"
-          alt=""
-          aria-hidden="true"
-          width={700}
-          height={400}
-          className="h-[30px] w-[52px] shrink-0 rounded-[7px] object-cover"
+          src="/logo.jpeg"
+          alt="Copy Cat"
+          width={1280}
+          height={1280}
+          className="h-[44px] w-auto shrink-0 object-contain"
         />
-        <span className="text-[15px] font-bold tracking-tight text-white">
-          Copy Cat
-        </span>
       </div>
 
       {/* User + Clone profile card */}

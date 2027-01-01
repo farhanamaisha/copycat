@@ -140,16 +140,12 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
         {/* Mobile-only logo */}
         <div className="mb-8 flex items-center gap-2.5 lg:hidden">
           <Image
-            src="/copycat-mark-transparent.png"
-            alt=""
-            aria-hidden="true"
-            width={700}
-            height={400}
-            className="h-[28px] w-[49px] rounded-[7px] object-cover"
+            src="/logo.jpeg"
+            alt="Copy Cat"
+            width={1280}
+            height={1280}
+            className="h-[56px] w-auto object-contain"
           />
-          <span className="text-xl font-bold tracking-tight text-white">
-            Copy Cat
-          </span>
         </div>
 
         {/* Animated mode toggle */}

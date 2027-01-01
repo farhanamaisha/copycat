@@ -17,12 +17,12 @@ export function AuthBrandPanel() {
 
       <div className="relative z-10 flex flex-col items-center text-center max-w-sm">
         <Image
-          src="/copycat-logo-transparent.png"
+          src="/logo.jpeg"
           alt="Copy Cat"
-          width={768}
-          height={512}
+          width={1280}
+          height={1280}
           priority
-          className="mb-8 h-auto w-full max-w-[300px] rounded-2xl shadow-[0_12px_48px_rgba(167,139,250,0.2)]"
+          className="mb-8 h-auto w-full max-w-[300px] object-contain"
         />
         <p className="mb-10 text-[15px] leading-relaxed text-white/55">
           Your AI. Your Clone. Your World. Sign in to keep training your
