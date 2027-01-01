@@ -69,6 +69,11 @@ export function Hero() {
           label="CLOWDERS FORMED"
           color="text-[#a78bfa]"
         />
+        <Stat
+          num={stats?.users.toLocaleString() ?? ""}
+          label="USERS"
+          color="text-[#22d3ee]"
+        />
       </div>
     </section>
   );

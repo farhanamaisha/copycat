@@ -12,7 +12,7 @@ export class AppService {
 
   async getPublicStats() {
     const activeSince = new Date(Date.now() - CLONE_ONLINE_WINDOW_MS);
-    const [activeClones, clowdersFormed] = await Promise.all([
+    const [activeClones, clowdersFormed, users] = await Promise.all([
       this.prisma.clone.count({
         where: {
           isOnline: true,
@@ -20,8 +20,9 @@ export class AppService {
         },
       }),
       this.prisma.clowder.count(),
+      this.prisma.user.count(),
     ]);
 
-    return { activeClones, clowdersFormed };
+    return { activeClones, clowdersFormed, users };
   }
 }
