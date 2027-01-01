@@ -12,7 +12,7 @@ import {
   validateCloneAvatarAppearance,
 } from './clone-avatar.catalog';
 
-const CLONE_ONLINE_WINDOW_MS = 90_000;
+export const CLONE_ONLINE_WINDOW_MS = 90_000;
 
 type CloneTraitRecord = {
   id: string;

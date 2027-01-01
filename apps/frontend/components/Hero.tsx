@@ -1,7 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { CatSVG, Stat } from "./ui/Shared";
+import { usePublicStats } from "@/hooks/usePublicStats";
 
 export function Hero() {
+  const stats = usePublicStats();
+
   return (
     <section className="flex flex-col items-center justify-center text-center px-6 py-20 md:py-28">
       <div className="inline-flex items-center gap-2 rounded-full border border-[#a78bfa]/25 bg-[#a78bfa]/10 px-3.5 py-1.5 text-xs font-medium text-[#a78bfa] mb-9">
@@ -54,9 +59,16 @@ export function Hero() {
       </div>
 
       <div className="flex gap-10 mt-16 pt-8 border-t border-white/[0.08] justify-center flex-wrap">
-        <Stat num="2.4M+" label="CLONES ACTIVE" color="text-[#4f9fff]" />
-        <Stat num="840K+" label="CLOWDERS FORMED" color="text-[#a78bfa]" />
-        <Stat num="98%" label="PERSONALITY ACCURACY" color="text-[#22d3ee]" />
+        <Stat
+          num={stats?.activeClones.toLocaleString() ?? ""}
+          label="CLONES ACTIVE"
+          color="text-[#4f9fff]"
+        />
+        <Stat
+          num={stats?.clowdersFormed.toLocaleString() ?? ""}
+          label="CLOWDERS FORMED"
+          color="text-[#a78bfa]"
+        />
       </div>
     </section>
   );

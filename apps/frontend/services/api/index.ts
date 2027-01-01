@@ -5,3 +5,4 @@ export * from "./user.api";
 export * from "./clone.api";
 export * from "./feed.api";
 export * from "./clowder.api";
+export * from "./stats.api";

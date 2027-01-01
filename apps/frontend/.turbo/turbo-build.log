@@ -2,12 +2,38 @@
 > copy-cat@0.1.0 build
 > next build
 
+Attention: Next.js now collects completely anonymous telemetry regarding usage.
+This information is used to shape Next.js' roadmap and prioritize features.
+You can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:
+https://nextjs.org/telemetry
+
 ▲ Next.js 16.2.6 (Turbopack)
-- Environments: .env
 
 ⚠ The "middleware" file convention is deprecated. Please use "proxy" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy
   Creating an optimized production build ...
-✓ Compiled successfully in 7.0s
+✓ Compiled successfully in 25.4s
   Running TypeScript ...
-  Finished TypeScript in 9.4s ...
-  Collecting page data using 11 workers ...
+  Finished TypeScript in 12.0s ...
+  Collecting page data using 1 worker ...
+  Generating static pages using 1 worker (0/23) ...
+Error occurred prerendering page "/_not-found". Read more: https://nextjs.org/docs/messages/prerender-error
+Error: NEXT_PUBLIC_API_URL is not set
+    at module evaluation (.next/server/chunks/ssr/[root-of-the-server]__0erip1o._.js:1:1813)
+    at instantiateModule (.next/server/chunks/ssr/[turbopack]_runtime.js:853:9)
+    at getOrInstantiateModuleFromParent (.next/server/chunks/ssr/[turbopack]_runtime.js:877:12)
+    at Context.esmImport [as i] (.next/server/chunks/ssr/[turbopack]_runtime.js:281:20)
+    at module evaluation (.next/server/chunks/ssr/[root-of-the-server]__0erip1o._.js:1:4584)
+    at instantiateModule (.next/server/chunks/ssr/[turbopack]_runtime.js:853:9)
+    at getOrInstantiateModuleFromParent (.next/server/chunks/ssr/[turbopack]_runtime.js:877:12)
+    at Context.commonJsRequire [as r] (.next/server/chunks/ssr/[turbopack]_runtime.js:302:12) {
+  digest: '885870366'
+}
+Export encountered an error on /_not-found/page: /_not-found, exiting the build.
+⨯ Next.js build worker exited with code: 1 and signal: null
+npm error Lifecycle script `build` failed with error:
+npm error code 1
+npm error path /workspaces/copycat/apps/frontend
+npm error workspace copy-cat@0.1.0
+npm error location /workspaces/copycat/apps/frontend
+npm error command failed
+npm error command sh -c next build

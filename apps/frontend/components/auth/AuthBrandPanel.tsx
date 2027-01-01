@@ -1,6 +1,11 @@
+"use client";
+
 import Image from "next/image";
+import { usePublicStats } from "@/hooks/usePublicStats";
 
 export function AuthBrandPanel() {
+  const stats = usePublicStats();
+
   return (
     <div className="relative hidden lg:flex lg:w-1/2 flex-col items-center justify-center overflow-hidden bg-[#050508] px-12">
       {/* Mesh background */}
@@ -25,9 +30,16 @@ export function AuthBrandPanel() {
         </p>
 
         <div className="flex w-full gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.08]">
-          <BrandStat num="2.4M+" label="CLONES ACTIVE" color="text-[#4f9fff]" />
-          <BrandStat num="840K+" label="CLOWDERS" color="text-[#a78bfa]" />
-          <BrandStat num="98%" label="ACCURACY" color="text-[#22d3ee]" />
+          <BrandStat
+            num={stats?.activeClones.toLocaleString() ?? ""}
+            label="CLONES ACTIVE"
+            color="text-[#4f9fff]"
+          />
+          <BrandStat
+            num={stats?.clowdersFormed.toLocaleString() ?? ""}
+            label="CLOWDERS"
+            color="text-[#a78bfa]"
+          />
         </div>
       </div>
     </div>
