@@ -117,7 +117,7 @@ export function Sidebar() {
       {/* Logo */}
       <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.06]">
         <Image
-          src="/copycat-mark.webp"
+          src="/copycat-mark-transparent.png"
           alt=""
           aria-hidden="true"
           width={700}

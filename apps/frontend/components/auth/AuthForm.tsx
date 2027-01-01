@@ -140,7 +140,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
         {/* Mobile-only logo */}
         <div className="mb-8 flex items-center gap-2.5 lg:hidden">
           <Image
-            src="/copycat-mark.webp"
+            src="/copycat-mark-transparent.png"
             alt=""
             aria-hidden="true"
             width={700}

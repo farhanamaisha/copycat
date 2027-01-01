@@ -17,7 +17,7 @@ export function AuthBrandPanel() {
 
       <div className="relative z-10 flex flex-col items-center text-center max-w-sm">
         <Image
-          src="/copycat-logo.webp"
+          src="/copycat-logo-transparent.png"
           alt="Copy Cat"
           width={768}
           height={512}

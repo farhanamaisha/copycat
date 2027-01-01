@@ -6,7 +6,7 @@ export function Footer() {
     <footer className="max-w-6xl mx-auto px-6 md:px-10 py-8 border-t border-white/[0.08] flex flex-col md:flex-row items-center justify-between gap-3 text-[13px] text-white/30">
       <Link href="/" className="flex items-center gap-2.5 text-[15px] font-bold text-white/80">
         <Image
-          src="/copycat-mark.webp"
+          src="/copycat-mark-transparent.png"
           alt=""
           aria-hidden="true"
           width={700}
