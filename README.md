@@ -16,10 +16,6 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-## Backend production deployment
-
-The backend `start:prod` command applies any pending Prisma migrations before starting the API. Configure `DIRECT_URL` on the backend deployment and use `npm run start:prod` as its start command. If the deployment platform provides a pre-deploy command, `npm run db:deploy` can be used there instead.
-
 ## Web Push notifications
 
 Generate a VAPID key pair from `apps/backend` with `npx web-push generate-vapid-keys`. Set the public key as both `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PUBLIC_KEY`, and set the private key as `VAPID_PRIVATE_KEY` in the relevant frontend/backend environments. Push permission is requested by the user from the Notifications page on each browser/device; the app continues to use in-app notifications if push is not configured. Direct-message push alerts open the relevant conversation when tapped.
