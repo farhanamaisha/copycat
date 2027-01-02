@@ -8,7 +8,7 @@ import { AuthInput } from "../ui/AuthInput";
 import { SocialButton } from "../ui/SocialButton";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 export type AuthMode = "sign-in" | "create-account";
 
 interface FormValues {
@@ -47,6 +47,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const router = useRouter();
   const isSignUp = mode === "create-account";
+  const socialSignInAvailable = isSupabaseConfigured();
 
   function switchMode(next: AuthMode) {
     if (next === mode) return;
@@ -63,6 +64,13 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
   }
 
   async function handleSocialSignIn(provider: "google" | "github") {
+    if (!socialSignInAvailable) {
+      setAuthMessage(
+        "Google and GitHub sign-in are unavailable. Please use email and password.",
+      );
+      return;
+    }
+
     setSocialLoading(provider);
     setAuthMessage(null);
 
@@ -74,11 +82,15 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
         },
       });
       if (error) throw error;
-      if (!data.url) throw new Error("The social sign-in provider did not return a URL.");
+      if (!data.url) {
+        throw new Error("The social sign-in provider did not return a URL.");
+      }
     } catch (error) {
       console.error("Social sign-in failed:", error);
       setAuthMessage(
-        error instanceof Error ? error.message : "Unable to start social sign-in.",
+        error instanceof Error
+          ? error.message
+          : "Unable to start social sign-in.",
       );
       setSocialLoading(null);
     }
@@ -147,11 +159,11 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
 
     }
   } catch (error) {
-
-    console.error(error);
-
     setErrors({
-      email: "Something went wrong. Try again.",
+      email:
+        error instanceof Error
+          ? error.message
+          : "Unable to sign in. Please try again.",
     });
 
   } finally {
@@ -218,14 +230,28 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
               <SocialButton
                 provider="google"
                 onClick={() => void handleSocialSignIn("google")}
-                disabled={socialLoading !== null || submitting}
+                disabled={
+                  !socialSignInAvailable ||
+                  socialLoading !== null ||
+                  submitting
+                }
               />
               <SocialButton
                 provider="github"
                 onClick={() => void handleSocialSignIn("github")}
-                disabled={socialLoading !== null || submitting}
+                disabled={
+                  !socialSignInAvailable ||
+                  socialLoading !== null ||
+                  submitting
+                }
               />
             </div>
+            {!socialSignInAvailable && (
+              <p className="mb-5 text-center text-xs text-white/40">
+                Google and GitHub sign-in are not configured. Continue with
+                email and password.
+              </p>
+            )}
             {authMessage && (
               <p role="alert" className="mb-5 text-sm text-red-400">
                 {authMessage}
