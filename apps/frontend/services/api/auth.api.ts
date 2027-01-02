@@ -34,6 +34,16 @@ export async function loginUser(data: {
   return response;
 }
 
+export async function exchangeSupabaseToken(
+  accessToken: string,
+): Promise<AuthResponse> {
+  const response = await apiClient.post<AuthResponse>("/auth/oauth/supabase", {
+    accessToken,
+  });
+  setAccessToken(response.accessToken);
+  return response;
+}
+
 export async function logoutUser(): Promise<void> {
   await apiClient.post<void>("/auth/logout", {});
   setAccessToken(null);

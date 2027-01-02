@@ -2,7 +2,8 @@
 
 interface SocialButtonProps {
   provider: "google" | "github";
-  onClick?: () => void;
+  onClick: () => void;
+  disabled?: boolean;
 }
 
 const providerConfig = {
@@ -39,14 +40,19 @@ const providerConfig = {
   },
 };
 
-export function SocialButton({ provider, onClick }: SocialButtonProps) {
+export function SocialButton({
+  provider,
+  onClick,
+  disabled = false,
+}: SocialButtonProps) {
   const config = providerConfig[provider];
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center justify-center gap-3 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-medium text-white/80 transition-all duration-200 hover:bg-white/[0.07] hover:border-white/[0.18]"
+      disabled={disabled}
+      className="flex w-full items-center justify-center gap-3 rounded-[10px] border border-white/[0.1] bg-white/[0.04] px-4 py-3 text-sm font-medium text-white/80 transition-all duration-200 hover:bg-white/[0.07] hover:border-white/[0.18] disabled:cursor-not-allowed disabled:opacity-50"
     >
       {config.icon}
       {config.label}

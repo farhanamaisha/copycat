@@ -20,6 +20,10 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 Generate a VAPID key pair from `apps/backend` with `npx web-push generate-vapid-keys`. Set the public key as both `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PUBLIC_KEY`, and set the private key as `VAPID_PRIVATE_KEY` in the relevant frontend/backend environments. Push permission is requested by the user from the Notifications page on each browser/device; the app continues to use in-app notifications if push is not configured. Direct-message push alerts open the relevant conversation when tapped.
 
+## Sign-in providers and password resets
+
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the frontend. The backend also needs these values, or `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`, to verify social-login sessions. In Supabase, configure Google and GitHub with their provider client credentials, set each provider's callback URL to `https://<project-ref>.supabase.co/auth/v1/callback`, and allow `http://localhost:3000/auth/callback` plus the deployed app's `/auth/callback` URL in the project's redirect URLs. Password reset emails require `RESEND_API_KEY`; set `FRONTEND_URL` to the deployed app URL so emailed links return to the correct site.
+
 ## End-to-end evaluation
 
 The backend's Playwright API-flow suite exercises login, clone chat, training, reactions/comments, and direct messages against a running test backend. Set `E2E_API_URL`, `E2E_EMAIL`, and `E2E_PASSWORD`; also set `E2E_RECIPIENT_ID` to include the DM case. The API must have a test database, Gemini access, and a trained clone for that account.

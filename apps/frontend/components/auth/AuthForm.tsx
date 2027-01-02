@@ -8,6 +8,7 @@ import { AuthInput } from "../ui/AuthInput";
 import { SocialButton } from "../ui/SocialButton";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { getSupabaseClient } from "@/lib/supabase";
 export type AuthMode = "sign-in" | "create-account";
 
 interface FormValues {
@@ -40,6 +41,10 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [socialLoading, setSocialLoading] = useState<"google" | "github" | null>(
+    null,
+  );
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
   const router = useRouter();
   const isSignUp = mode === "create-account";
 
@@ -54,6 +59,28 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
     setValues((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  }
+
+  async function handleSocialSignIn(provider: "google" | "github") {
+    setSocialLoading(provider);
+    setAuthMessage(null);
+
+    try {
+      const { data, error } = await getSupabaseClient().auth.signInWithOAuth({
+        provider,
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+      if (!data.url) throw new Error("The social sign-in provider did not return a URL.");
+    } catch (error) {
+      console.error("Social sign-in failed:", error);
+      setAuthMessage(
+        error instanceof Error ? error.message : "Unable to start social sign-in.",
+      );
+      setSocialLoading(null);
     }
   }
 
@@ -115,7 +142,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
         email: values.email,
         password: values.password,
       });
-      window.location.href = "/dashboard";
+      router.push("/dashboard");
       return;
 
     }
@@ -188,9 +215,22 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
 
         <>
             <div className="mb-6 flex flex-col gap-3 sm:flex-row">
-              <SocialButton provider="google" />
-              <SocialButton provider="github" />
+              <SocialButton
+                provider="google"
+                onClick={() => void handleSocialSignIn("google")}
+                disabled={socialLoading !== null || submitting}
+              />
+              <SocialButton
+                provider="github"
+                onClick={() => void handleSocialSignIn("github")}
+                disabled={socialLoading !== null || submitting}
+              />
             </div>
+            {authMessage && (
+              <p role="alert" className="mb-5 text-sm text-red-400">
+                {authMessage}
+              </p>
+            )}
 
             <div className="mb-6 flex items-center gap-3">
               <span className="h-px flex-1 bg-white/[0.08]" />
@@ -276,7 +316,7 @@ export function AuthForm({ initialMode = "sign-in" }: { initialMode?: AuthMode }
               {!isSignUp && (
                 <div className="mb-6 flex justify-end">
                   <a
-                    href="#"
+                    href="/forgot-password"
                     className="text-xs font-medium text-[#4f9fff] hover:text-[#7cb4ff] transition-colors"
                   >
                     Forgot password?

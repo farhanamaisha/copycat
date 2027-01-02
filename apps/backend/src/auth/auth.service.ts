@@ -268,6 +268,226 @@ export class AuthService {
     };
   }
 
+  async forgotPassword(email: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      return {
+        message:
+          'If an account exists for that email, a password reset link has been sent.',
+      };
+    }
+
+    const token = this.generateVerificationToken();
+    await this.prisma.passwordResetToken.deleteMany({
+      where: { userId: user.id },
+    });
+    await this.prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        token,
+        expiresAt: new Date(Date.now() + 1000 * 60 * 60),
+      },
+    });
+
+    await this.mailService.sendPasswordResetEmail(user.email, token);
+
+    return {
+      message:
+        'If an account exists for that email, a password reset link has been sent.',
+    };
+  }
+
+  async resetPassword(dto: { token: string; password: string }) {
+    const resetToken = await this.prisma.passwordResetToken.findUnique({
+      where: { token: dto.token },
+    });
+
+    if (!resetToken || resetToken.expiresAt <= new Date()) {
+      throw new BadRequestException(
+        'This password reset link is invalid or has expired.',
+      );
+    }
+
+    const password = await bcrypt.hash(dto.password, 10);
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.passwordResetToken.deleteMany({
+        where: {
+          id: resetToken.id,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException(
+          'This password reset link is invalid or has expired.',
+        );
+      }
+
+      await tx.user.update({
+        where: { id: resetToken.userId },
+        data: { password },
+      });
+      await tx.passwordResetToken.deleteMany({
+        where: { userId: resetToken.userId },
+      });
+      await tx.session.deleteMany({
+        where: { userId: resetToken.userId },
+      });
+    });
+
+    return { message: 'Your password has been reset. You can now sign in.' };
+  }
+
+  async loginWithSupabase(accessToken: string) {
+    const supabaseUrl =
+      process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey =
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+      throw new ServiceUnavailableException(
+        'Social sign-in is not configured.',
+      );
+    }
+
+    let response: Response;
+    try {
+      response = await fetch(`${supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+    } catch (error) {
+      this.logger.error('Could not verify the Supabase login token', error);
+      throw new ServiceUnavailableException(
+        'Social sign-in is temporarily unavailable.',
+      );
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new UnauthorizedException('The social login session is invalid.');
+    }
+    if (!response.ok) {
+      throw new ServiceUnavailableException(
+        'Social sign-in is temporarily unavailable.',
+      );
+    }
+
+    const identity = (await response.json()) as {
+      email?: unknown;
+      email_confirmed_at?: unknown;
+      app_metadata?: unknown;
+      identities?: unknown;
+      user_metadata?: unknown;
+    };
+    const appMetadata =
+      typeof identity.app_metadata === 'object' && identity.app_metadata !== null
+        ? (identity.app_metadata as Record<string, unknown>)
+        : {};
+    const identities = Array.isArray(identity.identities)
+      ? identity.identities
+      : [];
+    const hasSocialIdentity =
+      appMetadata.provider === 'google' ||
+      appMetadata.provider === 'github' ||
+      identities.some(
+        (providerIdentity) =>
+          typeof providerIdentity === 'object' &&
+          providerIdentity !== null &&
+          ((providerIdentity as Record<string, unknown>).provider === 'google' ||
+            (providerIdentity as Record<string, unknown>).provider === 'github'),
+      );
+
+    if (
+      typeof identity.email !== 'string' ||
+      typeof identity.email_confirmed_at !== 'string' ||
+      !hasSocialIdentity
+    ) {
+      throw new UnauthorizedException(
+        'A verified Google or GitHub account is required.',
+      );
+    }
+
+    const email = identity.email;
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+    });
+
+    if (!user) {
+      const metadata =
+        typeof identity.user_metadata === 'object' &&
+        identity.user_metadata !== null
+          ? (identity.user_metadata as Record<string, unknown>)
+          : {};
+      const rawUsername =
+        this.getMetadataString(metadata, 'user_name') ||
+        this.getMetadataString(metadata, 'preferred_username') ||
+        email.split('@')[0];
+      const baseUsername =
+        rawUsername
+          .toLowerCase()
+          .replace(/[^a-z0-9_]/g, '_')
+          .replace(/_+/g, '_')
+          .slice(0, 24) || 'user';
+      let username = baseUsername.length >= 3 ? baseUsername : 'user';
+      let suffix = 1;
+      while (
+        await this.prisma.user.findUnique({ where: { username } })
+      ) {
+        username = `${baseUsername.slice(0, 24)}_${suffix++}`;
+      }
+
+      const displayName =
+        this.getMetadataString(metadata, 'full_name') ||
+        this.getMetadataString(metadata, 'name') ||
+        rawUsername;
+      const avatarUrl =
+        this.getMetadataString(metadata, 'avatar_url') ||
+        this.getMetadataString(metadata, 'picture');
+      const password = await bcrypt.hash(
+        crypto.randomBytes(32).toString('hex'),
+        10,
+      );
+
+      user = await this.prisma.$transaction(async (tx) => {
+        const newUser = await tx.user.create({
+          data: {
+            username,
+            email,
+            password,
+            displayName,
+            avatarUrl,
+            emailVerified: true,
+            clone: {
+              create: {
+                name: `${username}'s Clone`,
+                traits: {
+                  create: [
+                    { name: 'Humor', value: 50 },
+                    { name: 'Empathy', value: 50 },
+                    { name: 'Creativity', value: 50 },
+                    { name: 'Logic', value: 50 },
+                    { name: 'Curiosity', value: 50 },
+                  ],
+                },
+              },
+            },
+          },
+        });
+        await tx.pendingUser.deleteMany({
+          where: { email },
+        });
+        return newUser;
+      });
+    }
+
+    return this.createSession(user);
+  }
+
   // =====================================
   // LOGIN
   // =====================================
@@ -289,6 +509,16 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
+    return this.createSession(user);
+  }
+
+  private async createSession(user: {
+    id: string;
+    email: string;
+    username: string;
+    displayName: string | null;
+    avatarUrl: string | null;
+  }) {
     const now = new Date();
     await this.prisma.session.deleteMany({
       where: {
@@ -388,6 +618,14 @@ export class AuthService {
 
   private generateVerificationToken() {
     return crypto.randomBytes(32).toString('hex');
+  }
+
+  private getMetadataString(
+    metadata: Record<string, unknown>,
+    key: string,
+  ): string | undefined {
+    const value = metadata[key];
+    return typeof value === 'string' && value.trim() ? value.trim() : undefined;
   }
 
   // =====================================

@@ -19,6 +19,9 @@ import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ResendVerificationDto } from './dto/resend-verification.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { SupabaseLoginDto } from './dto/supabase-login.dto';
 
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import {
@@ -65,6 +68,16 @@ export class AuthController {
     return this.authService.resendVerification(dto.email);
   }
 
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
+
   // =========================
   // LOGIN
   // =========================
@@ -75,6 +88,24 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.authService.login(dto);
+    response.cookie(
+      REFRESH_TOKEN_COOKIE,
+      result.refreshToken,
+      getRefreshCookieOptions(),
+    );
+
+    return {
+      accessToken: result.accessToken,
+      user: result.user,
+    };
+  }
+
+  @Post('oauth/supabase')
+  async loginWithSupabase(
+    @Body() dto: SupabaseLoginDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.loginWithSupabase(dto.accessToken);
     response.cookie(
       REFRESH_TOKEN_COOKIE,
       result.refreshToken,

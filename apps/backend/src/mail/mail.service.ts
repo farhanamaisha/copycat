@@ -16,7 +16,7 @@ export class MailService {
     if (!apiKey) {
       this.resend = null;
       this.logger.warn(
-        'RESEND_API_KEY not set; emails will be logged instead of sent.',
+        'RESEND_API_KEY not set; verification emails will be logged instead of sent.',
       );
     } else {
       this.resend = new Resend(apiKey);
@@ -77,6 +77,51 @@ export class MailService {
       this.logger.error(`Failed sending verification email to ${email}`, error);
       throw new ServiceUnavailableException(
         'Unable to send verification email.',
+      );
+    }
+  }
+
+  async sendPasswordResetEmail(email: string, token: string) {
+    if (!this.resend) {
+      throw new ServiceUnavailableException(
+        'Password reset email is not configured.',
+      );
+    }
+
+    const frontend = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const resetUrl = `${frontend}/reset-password?token=${encodeURIComponent(token)}`;
+
+    try {
+      const { data, error } = await this.resend.emails.send({
+        from: 'Copy-Cat <noreply@copycatapp.me>',
+        to: email,
+        subject: 'Reset your Copy-Cat password',
+        html: `<!DOCTYPE html><html><body><h2>Password reset</h2><p>We received a request to reset your Copy-Cat password.</p><p><a href="${resetUrl}" style="display:inline-block;padding:12px 20px;background:#000;color:#fff;text-decoration:none;border-radius:6px;">Reset Password</a></p><p>This link expires in one hour. If you did not request a reset, you can ignore this email.</p></body></html>`,
+        text: `Reset your password by visiting:\n\n${resetUrl}\n\nThis link expires in one hour. If you did not request a reset, you can ignore this email.`,
+      });
+
+      if (error) {
+        this.logger.error(
+          `Failed sending password reset email to ${email}`,
+          error,
+        );
+        throw new ServiceUnavailableException(
+          'Unable to send password reset email.',
+        );
+      }
+
+      this.logger.log(
+        `Password reset email sent to ${email}. Email ID: ${data?.id}`,
+      );
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+
+      this.logger.error(
+        `Failed sending password reset email to ${email}`,
+        error,
+      );
+      throw new ServiceUnavailableException(
+        'Unable to send password reset email.',
       );
     }
   }

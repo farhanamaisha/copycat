@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 
 jest.mock('bcrypt', () => ({
   compare: jest.fn(),
+  hash: jest.fn(),
 }));
 
 describe('AuthService sessions', () => {
@@ -20,6 +21,13 @@ describe('AuthService sessions', () => {
     expiresAt: Date;
   }>;
   let deleteUser: jest.Mock;
+  let resetToken: {
+    id: string;
+    userId: string;
+    token: string;
+    expiresAt: Date;
+  } | null;
+  let sendPasswordResetEmail: jest.Mock;
   const user = {
     id: 'user-1',
     email: 'cat@example.com',
@@ -39,7 +47,17 @@ describe('AuthService sessions', () => {
     prisma = {
       user: {
         findUnique: jest.fn().mockResolvedValue(user),
+        create: jest.fn().mockResolvedValue(user),
+        update: jest.fn().mockResolvedValue(user),
         delete: deleteUser,
+      },
+      passwordResetToken: {
+        findUnique: jest.fn().mockImplementation(() => resetToken),
+        create: jest.fn(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      pendingUser: {
+        deleteMany: jest.fn(),
       },
       session: {
         create: jest.fn().mockImplementation(({ data }) => {
@@ -82,16 +100,20 @@ describe('AuthService sessions', () => {
           return Promise.resolve({ count: 1 });
         }),
       },
+      $transaction: jest.fn((callback) => callback(prisma)),
     };
 
     const jwt = {
       sign: jest.fn((payload: { sid: string }) => `access-${payload.sid}`),
     };
     (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+    (bcrypt.hash as jest.Mock).mockResolvedValue('hashed-new-password');
+    resetToken = null;
+    sendPasswordResetEmail = jest.fn().mockResolvedValue(undefined);
     service = new AuthService(
       prisma as PrismaService,
       jwt as unknown as JwtService,
-      {} as MailService,
+      { sendPasswordResetEmail } as unknown as MailService,
     );
   });
 
@@ -162,6 +184,131 @@ describe('AuthService sessions', () => {
     await expect(service.refresh(login.refreshToken)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );
+  });
+
+  it('creates a short-lived reset token and sends a reset email', async () => {
+    await expect(service.forgotPassword(user.email)).resolves.toEqual({
+      message:
+        'If an account exists for that email, a password reset link has been sent.',
+    });
+
+    expect(prisma.passwordResetToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: user.id },
+    });
+    expect(prisma.passwordResetToken.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        userId: user.id,
+        token: expect.any(String),
+        expiresAt: expect.any(Date),
+      }),
+    });
+    const sentToken = sendPasswordResetEmail.mock.calls[0][1] as string;
+    expect(sentToken).toBe(
+      prisma.passwordResetToken.create.mock.calls[0][0].data.token,
+    );
+  });
+
+  it('does not disclose or email reset links for unknown accounts', async () => {
+    prisma.user.findUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      service.forgotPassword('unknown@example.com'),
+    ).resolves.toEqual({
+      message:
+        'If an account exists for that email, a password reset link has been sent.',
+    });
+    expect(sendPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
+  it('changes the password, consumes reset tokens, and revokes sessions', async () => {
+    resetToken = {
+      id: 'reset-token-1',
+      userId: user.id,
+      token: 'valid-reset-token',
+      expiresAt: new Date(Date.now() + 60_000),
+    };
+
+    await expect(
+      service.resetPassword({
+        token: resetToken.token,
+        password: 'a-new-password',
+      }),
+    ).resolves.toEqual({
+      message: 'Your password has been reset. You can now sign in.',
+    });
+
+    expect(bcrypt.hash).toHaveBeenCalledWith('a-new-password', 10);
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: user.id },
+      data: { password: 'hashed-new-password' },
+    });
+    expect(prisma.passwordResetToken.deleteMany).toHaveBeenCalledWith({
+      where: {
+        id: resetToken.id,
+        expiresAt: { gt: expect.any(Date) },
+      },
+    });
+    expect(prisma.passwordResetToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: user.id },
+    });
+    expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { userId: user.id },
+    });
+  });
+
+  it('verifies a Supabase social identity and creates an app session', async () => {
+    const previousUrl = process.env.SUPABASE_URL;
+    const previousKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+    process.env.SUPABASE_URL = 'https://auth.example.test';
+    process.env.SUPABASE_PUBLISHABLE_KEY = 'test-publishable-key';
+    prisma.user.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          email: user.email,
+          email_confirmed_at: new Date().toISOString(),
+          app_metadata: { provider: 'google' },
+          user_metadata: {
+            user_name: 'cosmic_cat',
+            full_name: 'Cosmic Cat',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+
+    try {
+      await expect(
+        service.loginWithSupabase('verified-provider-access-token'),
+      ).resolves.toMatchObject({
+        accessToken: 'access-session-1',
+        user: { email: user.email },
+      });
+    } finally {
+      if (previousUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = previousUrl;
+      if (previousKey === undefined) {
+        delete process.env.SUPABASE_PUBLISHABLE_KEY;
+      } else {
+        process.env.SUPABASE_PUBLISHABLE_KEY = previousKey;
+      }
+    }
+
+    expect(prisma.user.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          email: user.email,
+          username: 'cosmic_cat',
+          emailVerified: true,
+        }),
+      }),
+    );
+    expect(prisma.pendingUser.deleteMany).toHaveBeenCalledWith({
+      where: { email: user.email },
+    });
+    expect(sessions).toHaveLength(1);
   });
 
   it('deletes the authenticated account only after password reauthentication', async () => {
